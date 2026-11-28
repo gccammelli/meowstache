@@ -101,7 +101,18 @@ private val ROLES = listOf(
     "switch.smart_cat_detection", "switch.auto_cycle", "switch.odor_control", "switch.sleep_override",
     // Litter-Robot 3 build (alpha, LR3-dev branch): its own names, used where the LR4 one is missing.
     "sensor.robot_status", "number.cycle_delay", "switch.panel_lockout", "switch.night_light",
+    // LR4/2026.11.0 WasteSense build: its odor-control numbers. The delay's firmware maximum dropped from 30 to 10 minutes.
+    "number.odor_control_delay", "number.odor_control_sensitivity", "number.wastesense_timeout",
+    // Litter-Robot 3 build (2026.11.0): a sleep switch, a 3/7/15-minute cycle-delay select, the drawer-cycle estimate, the raw cat sensor.
+    "switch.sleep", "select.cycle_delay", "sensor.waste_drawer_cycles", "button.reset_waste_drawer", "sensor.cat_sensor",
 ) + DAYS.flatMap { listOf("switch.${it}_sleep_schedule", "time.${it}_sleep_time", "time.${it}_wake_time") }
+
+/** The firmware's WasteSense number ranges (LR4/2026.11.0); the firmware clamps values outside them. */
+val ODOR_CONTROL_SENSITIVITY_RANGE = 1f..10f
+val WASTE_SENSE_TIMEOUT_RANGE = 0.5f..5f
+val ODOR_CONTROL_DELAY_RANGE = 0f..10f
+/** The LR3 build's (2026.11.0) cycle-delay select offers exactly these delays, in minutes. */
+val LR3_CYCLE_DELAY_OPTIONS = listOf(3, 7, 15)
 
 /** LR4 role → the LR3 firmware's entity for the same thing. */
 private val LR3_NAMES = mapOf(
@@ -227,6 +238,8 @@ fun haRobotJson(r: HaRobot, states: Map<String, JsonObject>): JsonObject {
             "Fault detected" -> put("robotStatus", v("sensor.fault")?.takeIf { it != "None" } ?: status)
             else -> put("robotStatus", status) // "On battery", "WiFi disabled", "Filter replacement in progress", …: shown as is
         }
+        // LR3 (2026.11.0): the Sleep switch keeps the robot asleep until it's turned off; the status sensor has no "Sleeping" state there.
+        if (on("switch.sleep")) put("sleepStatus", "SLEEPING")
         v("sensor.waste_drawer_level")?.toDoubleOrNull()?.let { put("DFILevelPercent", it) }
         put("isDFIFull", on("binary_sensor.waste_drawer_full"))
         v("sensor.litter_level")?.toDoubleOrNull()?.let { l ->
@@ -240,6 +253,9 @@ fun haRobotJson(r: HaRobot, states: Map<String, JsonObject>): JsonObject {
         level(v("select.night_light_brightness"))?.let { put("nightLightBrightness", it) }
         level(v("select.panel_brightness"))?.let { put("panelBrightnessHigh", it) }
         v("number.clean_cycle_delay")?.toDoubleOrNull()?.let { put("cleanCycleWaitTime", it.toInt()) }
+            // LR3 (2026.11.0): the cycle delay is a select whose options are "3 minutes" / "7 minutes" / "15 minutes".
+            ?: v("select.cycle_delay")?.removeSuffix(" minutes")?.toIntOrNull()?.let { put("cleanCycleWaitTime", it) }
+        v("sensor.waste_drawer_cycles")?.toDoubleOrNull()?.let { put("DFINumberOfCycles", it.toInt()) }
         v("sensor.clean_cycles")?.toDoubleOrNull()?.let { put("odometerCleanCycles", it.toInt()); put("scoopsSavedCount", it.toInt()) }
         // The firmware's "Hopper Status": Disabled / Ready / Running / Needs refill / Not connected (no hopper).
         val hopper = v("sensor.hopper_status")?.takeIf { it != "unknown" && it != "unavailable" }
@@ -569,7 +585,21 @@ fun haCommand(robot: Robot, command: String, value: String?): Triple<String, Str
         "panelBrightnessLow" -> call("select.panel_brightness", "select_option", "option" to "Low")
         "panelBrightnessMed" -> call("select.panel_brightness", "select_option", "option" to "Medium")
         "panelBrightnessHigh" -> call("select.panel_brightness", "select_option", "option" to "High")
-        "setClumpTime" -> call("number.clean_cycle_delay", "set_value", "value" to num("clumpTime").toInt())
+        "setClumpTime" -> {
+            val m = num("clumpTime").toInt()
+            // LR3 (2026.11.0) replaced the delay number with a select: only its three fixed options exist.
+            if (!robot.has("number.clean_cycle_delay") && robot.has("select.cycle_delay")) {
+                if (m !in LR3_CYCLE_DELAY_OPTIONS)
+                    throw ApiException("This firmware's cycle delay only supports ${LR3_CYCLE_DELAY_OPTIONS.joinToString(", ")} minutes")
+                call("select.cycle_delay", "select_option", "option" to "$m minutes")
+            } else call("number.clean_cycle_delay", "set_value", "value" to m)
+        }
+        // The WasteSense build's settings (LR4/2026.11.0); the firmware clamps to the ranges above.
+        "setOdorControlSensitivity" -> call("number.odor_control_sensitivity", "set_value", "value" to num("sensitivity").toInt())
+        "setWasteSenseTimeout" -> call("number.wastesense_timeout", "set_value", "value" to num("timeout"))
+        "setOdorControlDelay" -> call("number.odor_control_delay", "set_value", "value" to num("delay"))
+        // LR3 (2026.11.0), optional waste-drawer-cycles package: the drawer estimate back to zero.
+        "resetWasteDrawer" -> call("button.reset_waste_drawer", "press")
         "hopperOn" -> call("switch.hopper", "turn_on")
         "hopperOff" -> call("switch.hopper", "turn_off")
         "replaceFilter" -> call("button.replace_filter", "press")

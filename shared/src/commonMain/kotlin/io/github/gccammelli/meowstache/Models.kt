@@ -32,6 +32,8 @@ data class Robot(val raw: JsonObject) {
     val panelLocked get() = raw.b("isKeypadLockout")
     val nightLightMode get() = raw.s("nightLightMode") ?: "OFF"
     val waitMinutes get() = raw.i("cleanCycleWaitTime") ?: 7
+    /** Clean cycles since the waste drawer was last emptied; the cloud API's field, locally the LR3's "Waste Drawer Cycles". */
+    val drawerCycles get() = raw.i("DFINumberOfCycles")
     val scoopsSaved get() = raw.i("scoopsSavedCount") ?: 0
     val hopperStatus get() = raw.s("hopperStatus")
     val hopperRemoved get() = raw.b("isHopperRemoved")
@@ -63,6 +65,8 @@ data class Robot(val raw: JsonObject) {
                 "ROBOT_IDLE" -> when {
                     raw.s("displayCode") == "DC_CAT_DETECT" -> "Cat Detected" to yellow
                     isDrawerFull -> "Drawer Full" to red
+                    // The firmware reports asleep either as its "Sleeping" status (LR4) or via the Sleep switch (LR3).
+                    raw.s("sleepStatus") == "SLEEPING" -> "Sleeping" to grey
                     else -> "Ready" to blue
                 }
                 "ROBOT_CAT_DETECT" -> "Cat Detected" to yellow
