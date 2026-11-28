@@ -43,6 +43,31 @@ DOC = "docs/upstream-lr4.md"
 DOC_FALLBACK = "\n\n> The agent's release notes were malformed and were dropped; see the workflow run.\n"
 
 
+def salvage_doc(chunk):
+    """The release notes are usually a full rewrite, so a malformed diff of them can be rebuilt:
+    take every hunk line that is not a removal ('+'/' ' prefix stripped, unprefixed lines kept as
+    text) as the new file and diff it against the current doc. Returns "" if nothing usable."""
+    import difflib
+    lines = []
+    in_hunk = False
+    for line in chunk.splitlines():
+        if line.startswith("@@"):
+            in_hunk = True
+        elif not in_hunk or line.startswith(("\\", "-")):
+            continue
+        elif line.startswith(("+", " ")):
+            lines.append(line[1:])
+        else:
+            lines.append(line)
+    new = "\n".join(lines).strip("\n")
+    if len(new) < 200:
+        return ""
+    new += "\n"
+    old = (ROOT / DOC).read_text()
+    body = "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), f"a/{DOC}", f"b/{DOC}"))
+    return f"diff --git a/{DOC} b/{DOC}\n{body}" if body else ""
+
+
 def sanitized(patch, drop_source=False):
     """Return (text, headers). Model-written diffs are sometimes malformed (a hunk line missing its
     prefix). Generated files and the version are regenerated independently and the release notes
@@ -70,7 +95,13 @@ def sanitized(patch, drop_source=False):
             print(f"warning: dropped a source hunk that is corrupt or does not apply: {path}")
             if path not in DROPPED:
                 DROPPED.append(path)
-        if not (malformed and path in set(GENERATED + [APP, DOC]) or path == DOC and err or stale_source):
+        if path == DOC and err:
+            salvaged = salvage_doc(chunk)
+            if salvaged:
+                print("warning: release notes diff was malformed; rebuilt it from its added lines")
+                kept.append(salvaged)
+            continue
+        if not (malformed and path in set(GENERATED + [APP]) or stale_source):
             kept.append(chunk)
     return "".join(kept), headers
 
