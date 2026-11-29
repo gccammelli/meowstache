@@ -27,6 +27,8 @@ data class Robot(val raw: JsonObject) {
     val isOnline get() = raw.b("isOnline")
     val isOn get() = raw.s("unitPowerStatus") == "ON"
     val wastePercent get() = raw.d("DFILevelPercent")?.toInt() ?: 0
+    /** The Litter-Robot 3's cycles-since-full estimate (the LR4 reports a percentage instead). */
+    val drawerCycles get() = raw.i("DFINumberOfCycles")
     val isDrawerFull get() = raw.b("isDFIFull")
     val litterState get() = raw.s("litterLevelState")
     val panelLocked get() = raw.b("isKeypadLockout")

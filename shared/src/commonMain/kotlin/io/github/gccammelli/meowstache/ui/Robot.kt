@@ -337,6 +337,10 @@ private fun ActivityRow(a: Act, pet: io.github.gccammelli.meowstache.Pet?, visit
 
 private data class Pending(val title: String, val text: String, val confirm: String, val command: String, val value: String? = null)
 
+/** A firmware number setting (WasteSense): its entity, what it does, the app command, and the documented default/range. */
+private data class HaNumberSetting(val role: String, val title: String, val hint: String, val command: String, val key: String,
+                                  val default: Double, val min: Double, val max: Double, val step: Double)
+
 @Composable
 private fun ControlsTab(r: Robot) {
     val ctx = LocalPlatform.current
@@ -423,6 +427,8 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
     var delay by remember { mutableStateOf(false) }
     var litter by remember { mutableStateOf(false) }
     var scoops by remember { mutableStateOf(false) }
+    var drawer by remember { mutableStateOf(false) }
+    var odor by remember { mutableStateOf<HaNumberSetting?>(null) }
     val lit = Repo.local.collectAsState().value.litter[r.serial]
     Screen({ BackTopBar("Device Settings", { nav.popBackStack() }) }) {
         Scroll {
@@ -453,11 +459,35 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
                 ListRow("Cycle Delay", "Time: ${r.waitMinutes} minutes", { delay = true })
                 ListRow("Device Floor Surface", "Floor Surface: ${when (r.surface) { "TILE" -> "Wood/Tile"; "CARPET" -> "Carpet"; else -> "Unknown" }}", null)
             }
+            // The WasteSense firmware's odor control settings (LR4/2026.11.0); ranges follow what the robot reports.
+            val wastesense = listOf(
+                HaNumberSetting("number.odor_control_sensitivity", "Odor Control Sensitivity",
+                    "How small a rise the waste sensor treats as feces: higher is more sensitive, 5 is the firmware's default.",
+                    "setOdorSensitivity", "sensitivity", 5.0, 1.0, 10.0, 1.0),
+                HaNumberSetting("number.wastesense_timeout", "WasteSense Timeout",
+                    "How long to keep watching for feces after the cat leaves before recording the visit as urine.",
+                    "setWasteSenseTimeout", "minutes", 2.0, 0.5, 5.0, 0.5),
+                HaNumberSetting("number.odor_control_delay", "Odor Control Delay",
+                    "How long the cat must be gone before a feces cycle starts; the 2026.11.0 firmware caps this at 10 minutes.",
+                    "setOdorDelay", "minutes", 1.0, 0.0, 10.0, 0.5),
+            ).filter { r.has(it.role) }
+            if (wastesense.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                WCard(Modifier.fillMaxWidth()) {
+                    Text("WasteSense™", color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Odor control cycles soon after a feces visit instead of waiting out the full cycle delay.",
+                        color = W.Text2, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                    wastesense.forEach { s ->
+                        ListRow(s.title, "Value: ${fmtFirmwareNumber(r.haState(s.role)?.toDoubleOrNull() ?: s.default, s)}", { odor = s })
+                    }
+                }
+            }
             val firmware = listOf(
                 Triple("switch.smart_cat_detection", "Smart Cat Detection", "Only counts a visit when both the weight and curtain sensors see a cat: fewer false cycles."),
                 Triple("switch.auto_cycle", "Auto Cycle", "Off: the robot doesn't clean after a visit; start cycles yourself (for jumpy cats or kittens)."),
-                Triple("switch.odor_control", "Odor Control", "Cycles sooner after a poop (WasteSense sensor)."),
+                Triple("switch.odor_control", "Odor Control", "Cycles soon after a feces visit instead of waiting out the full cycle delay (WasteSense sensor); tune it under WasteSense."),
                 Triple("switch.sleep_override", "Sleep Override", "Keeps the robot asleep until turned off. It sets every day's schedule to sleep; turning it off switches all days off, so set your schedule again."),
+                Triple("switch.sleep", "Sleep", "Puts the robot to sleep right away and keeps it asleep until turned off. A manual control, not a schedule: for timed sleep use the schedule or a Home Assistant automation."),
             ).filter { r.has(it.first) }
             // The firmware ships these disabled in Home Assistant; say what to enable instead of hiding the feature.
             val hidden = r.haHidden()
@@ -465,6 +495,7 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
                 "sleep schedule (the 7 \"… Sleep Schedule\" switches and 14 sleep/wake times)".takeIf { hidden.any { "sleep_schedule" in it || "sleep_time" in it || "wake_time" in it } },
                 "LitterHopper on/off (\"Hopper\")".takeIf { "switch.hopper" in hidden },
                 "Auto Cycle".takeIf { "switch.auto_cycle" in hidden },
+                "WasteSense timers (\"WasteSense Timeout\", \"Odor Control Delay\")".takeIf { hidden.any { "wastesense_timeout" in it || "odor_control_delay" in it } },
             )
             if (Repo.localMode && missing.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))
@@ -495,6 +526,8 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
             }
             Spacer(Modifier.height(14.dp))
             WCard(Modifier.fillMaxWidth()) {
+                // Litter-Robot 3: no drawer level, so the firmware counts cycles since the drawer was last full.
+                if (r.has("button.reset_waste_drawer")) ListRow("Reset Waste Drawer", "Cycles since full: ${r.drawerCycles ?: 0}", { drawer = true })
                 ListRow("Reset Scoops Saved", null, { scoops = true })
                 ListRow("Reset to Factory Settings", null, null)
                 ListRow("Delete Robot", null, null, titleColor = W.Red)
@@ -514,7 +547,9 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
             },
             dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel", color = W.Text2) } })
     }
-    if (delay) CycleDelaySheet(r.waitMinutes, { delay = false }) { m ->
+    if (delay) CycleDelaySheet(r.waitMinutes, { delay = false },
+        // The Litter-Robot 3 firmware's select offers 3, 7 or 15 minutes; everything else keeps the official 3-30.
+        allowed = if (r.has("select.cycle_delay") && !r.has("number.clean_cycle_delay")) listOf(3, 7, 15) else null) { m ->
         scope.launch {
             Repo.command(r, "setClumpTime", "{\"clumpTime\": $m}")
                 .onFailure { ctx.toast("Failed: ${it.message}") }
@@ -525,13 +560,48 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
     }
     if (scoops) ConfirmDialog("Reset Scoops Saved?", "Start counting scoops saved from zero again. The count is reset on this phone only.", "Reset",
         { Repo.updateLocal { it.copy(scoopsBase = it.scoopsBase + (r.serial to r.scoopsSaved)) } }, { scoops = false })
+    if (drawer) ConfirmDialog("Reset Waste Drawer?", "Start the firmware's cycles-since-full count back at zero? On the Litter-Robot 3 it's the estimate for how full the drawer is.", "Reset",
+        { scope.launch { Repo.command(r, "resetWasteDrawer", null).onFailure { ctx.toast("Failed: ${it.message}") }.onSuccess { ctx.toast("Sent") } } }, { drawer = false })
+    odor?.let { s ->
+        // The range follows what the robot's firmware reports (Home Assistant's min/max/step attributes).
+        val (min, max, step) = r.haNumberRange(s.role) ?: Triple(s.min, s.max, s.step)
+        var v by remember(s) { mutableStateOf((r.haState(s.role)?.toDoubleOrNull() ?: s.default).coerceIn(min, max)) }
+        AlertDialog(onDismissRequest = { odor = null }, containerColor = W.Card,
+            title = { Text(s.title, color = W.Text) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(s.hint, color = W.Text2, fontSize = 13.sp)
+                    Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Less", tint = if (v > min) W.Accent else W.Muted,
+                            modifier = Modifier.size(36.dp).clickable(enabled = v > min) { v = (v - step).coerceAtLeast(min) })
+                        Text(fmtFirmwareNumber(v, s), color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 18.dp))
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "More", tint = if (v < max) W.Accent else W.Muted,
+                            modifier = Modifier.size(36.dp).clickable(enabled = v < max) { v = (v + step).coerceAtMost(max) })
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                val value = if (step >= 1.0) v.toInt() else v
+                scope.launch { Repo.command(r, s.command, "{\"${s.key}\": $value}").onFailure { ctx.toast("Failed: ${it.message}") }.onSuccess { ctx.toast("Sent") } }
+                odor = null
+            }) { Text("Save", color = W.Accent) } },
+            dismissButton = { TextButton(onClick = { odor = null }) { Text("Cancel", color = W.Text2) } })
+    }
 }
 
-/** The official app's bottom sheet: ‹ 6 7 [8] 9 10 › stepper over 3–30 minutes, saved only on Save. */
+/** A firmware number setting as text: whole steps without, half steps with one decimal. */
+private fun fmtFirmwareNumber(v: Double, s: HaNumberSetting) =
+    if (s.step >= 1.0) "%,d".format(v.toLong()) else "%.1f".format(v)
+
+/** The official app's bottom sheet: ‹ 6 7 [8] 9 10 › stepper over 3–30 minutes, saved only on Save.
+ *  The Litter-Robot 3 firmware (since 2026.11.0) offers a select instead, so [allowed] narrows the choices to its options. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun CycleDelaySheet(current: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
-    var m by remember { mutableIntStateOf(current.coerceIn(3, 30)) }
+private fun CycleDelaySheet(current: Int, onDismiss: () -> Unit, allowed: List<Int>? = null, onSave: (Int) -> Unit) {
+    val values = allowed ?: (3..30).toList()
+    var i by remember { mutableIntStateOf(values.indexOf(current).let { if (it >= 0) it else values.indices.minByOrNull { k -> kotlin.math.abs(values[k] - current) } ?: 0 }) }
+    val m = values[i.coerceIn(0, values.size - 1)]
     androidx.compose.material3.ModalBottomSheet(onDismiss, containerColor = W.pick(0xFF434343, 0xFFFCFCFC)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Cycle Delay", color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -546,20 +616,21 @@ private fun CycleDelaySheet(current: Int, onDismiss: () -> Unit, onSave: (Int) -
                 }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Shorter", tint = if (m > 3) W.Accent else W.Muted,
-                    modifier = Modifier.size(36.dp).clickable(enabled = m > 3) { m-- })
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Shorter", tint = if (i > 0) W.Accent else W.Muted,
+                    modifier = Modifier.size(36.dp).clickable(enabled = i > 0) { i-- })
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    (m - 2..m + 2).forEach { v ->
-                        val d = kotlin.math.abs(v - m)
+                    (i - 2..i + 2).forEach { k ->
+                        val v = values.getOrNull(k)
+                        val d = kotlin.math.abs(k - i)
                         Box(Modifier.size(34.dp).clip(RoundedCornerShape(6.dp)).background(if (d == 0) Color(0xFF2B2B2B) else Color.Transparent),
                             contentAlignment = Alignment.Center) {
-                            if (v in 3..30) Text("$v", color = if (d == 0) Color.White else W.Text2.copy(alpha = if (d == 1) 1f else 0.6f),
-                                fontSize = if (d == 0) 16.sp else 15.sp, fontWeight = FontWeight.Bold)
+                            v?.let { Text("$it", color = if (d == 0) Color.White else W.Text2.copy(alpha = if (d == 1) 1f else 0.6f),
+                                fontSize = if (d == 0) 16.sp else 15.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Longer", tint = if (m < 30) W.Accent else W.Muted,
-                    modifier = Modifier.size(36.dp).clickable(enabled = m < 30) { m++ })
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Longer", tint = if (i < values.size - 1) W.Accent else W.Muted,
+                    modifier = Modifier.size(36.dp).clickable(enabled = i < values.size - 1) { i++ })
             }
             Text("Minutes", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(24.dp))

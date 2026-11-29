@@ -20,7 +20,8 @@ class FakeHomeAssistant(private val now: Long = nowMs(), zone: ZoneId = ZoneId.s
     override val base = ""
     /** [label] is the firmware's entity name; [custom] a name the user gave it (shown without the robot's name, as HA does). */
     private class Ent(val id: String, val label: String, val unit: String? = null, val points: MutableList<HaPoint> = mutableListOf(),
-                      var picture: String? = null, var custom: String? = null, var enabled: Boolean = true) {
+                      var picture: String? = null, var custom: String? = null, var enabled: Boolean = true,
+                      val range: Triple<Double, Double, Double>? = null) {
         val state get() = points.lastOrNull()?.state ?: "unknown"
     }
 
@@ -31,9 +32,10 @@ class FakeHomeAssistant(private val now: Long = nowMs(), zone: ZoneId = ZoneId.s
     private val owner = HashMap<String, String>()
     private var cycleEnds: Pair<String, Long>? = null
 
-    private fun ent(dev: Int, domain: String, obj: String, name: String, initial: String, unit: String? = null, nameOverride: String? = null): Ent {
+    private fun ent(dev: Int, domain: String, obj: String, name: String, initial: String, unit: String? = null, nameOverride: String? = null,
+                    range: Triple<Double, Double, Double>? = null): Ent {
         val id = "$domain.litter_robot_4_$obj" + if (dev == 0) "" else "_${dev + 1}"
-        val e = Ent(id, name, unit, custom = nameOverride)
+        val e = Ent(id, name, unit, custom = nameOverride, range = range)
         e.points += HaPoint(0, initial)
         ents[id] = e; owner[id] = devices[dev].first
         return e
@@ -63,11 +65,18 @@ class FakeHomeAssistant(private val now: Long = nowMs(), zone: ZoneId = ZoneId.s
             ent(d, "select", "night_light_mode", "Night Light Mode", "Auto")
             ent(d, "select", "night_light_brightness", "Night Light Brightness", "Medium")
             ent(d, "select", "panel_brightness", "Panel Brightness", "High")
-            ent(d, "number", "clean_cycle_delay", "Clean Cycle Delay", "7", "min")
+            ent(d, "number", "clean_cycle_delay", "Clean Cycle Delay", "7", "min", range = Triple(3.0, 30.0, 1.0))
             ent(d, "switch", "smart_cat_detection", "Smart Cat Detection", "on")
             ent(d, "switch", "auto_cycle", "Auto Cycle", "on")
             listOf("manual_cycle" to "Manual Cycle", "reset" to "Reset", "replace_filter" to "Replace Filter", "empty_litter" to "Empty Litter")
                 .forEach { (o, n) -> ent(d, "button", o, n, "unknown") }
+            // Robbie runs the WasteSense firmware (its own package since LR4/2026.11.0): odor control and its settings.
+            if (d == 0) {
+                ent(d, "switch", "odor_control", "Odor Control", "on")
+                ent(d, "number", "odor_control_sensitivity", "Odor Control Sensitivity", "5", range = Triple(1.0, 10.0, 1.0))
+                ent(d, "number", "wastesense_timeout", "WasteSense Timeout", "2", "min", range = Triple(0.5, 5.0, 0.5))
+                ent(d, "number", "odor_control_delay", "Odor Control Delay", "1", "min", range = Triple(0.0, 10.0, 0.5))
+            }
             listOf("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday").forEach { day ->
                 val o = day.lowercase()
                 val weekday = day !in setOf("Saturday", "Sunday")
@@ -238,6 +247,7 @@ class FakeHomeAssistant(private val now: Long = nowMs(), zone: ZoneId = ZoneId.s
         put("entity_id", e.id); put("state", e.state)
         putJsonObject("attributes") {
             put("friendly_name", friendly(e)); e.unit?.let { put("unit_of_measurement", it) }; e.picture?.let { put("entity_picture", it) }
+            e.range?.let { put("min", it.first); put("max", it.second); put("step", it.third) }
         }
         put("last_updated", Instant.fromEpochMilliseconds(e.points.last().ts.coerceAtLeast(now - 60_000)).toString())
     }

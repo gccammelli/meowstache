@@ -12,14 +12,14 @@ substitutions:
   mac: "02:00:00:00:00:01"
   cats: "{5.17f, 3.90f}" # the cats that use this robot, in kg (converted to lb below)
   visit_every: 20min
-  firmware: LR4/2026.10.0
+  firmware: LR4/2026.11.0
 
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
   project:
     name: Joseph DiGiovanni.Litter Robot 4
-    version: "2026.10.0-mock"
+    version: "2026.11.0-mock"
   on_boot:
     then: [script.execute: boot]
 

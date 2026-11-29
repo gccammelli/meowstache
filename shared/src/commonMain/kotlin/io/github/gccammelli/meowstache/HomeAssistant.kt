@@ -101,6 +101,10 @@ private val ROLES = listOf(
     "switch.smart_cat_detection", "switch.auto_cycle", "switch.odor_control", "switch.sleep_override",
     // Litter-Robot 3 build (alpha, LR3-dev branch): its own names, used where the LR4 one is missing.
     "sensor.robot_status", "number.cycle_delay", "switch.panel_lockout", "switch.night_light",
+    // Litter-Robot 3 build since LR4/2026.11.0: a Sleep switch, a Cycle Delay select and the waste drawer cycles package.
+    "select.cycle_delay", "switch.sleep", "sensor.waste_drawer_cycles", "button.reset_waste_drawer",
+    // WasteSense, its own package since LR4/2026.11.0 (entity names unchanged): odor control and its settings.
+    "number.odor_control_delay", "number.odor_control_sensitivity", "number.wastesense_timeout",
 ) + DAYS.flatMap { listOf("switch.${it}_sleep_schedule", "time.${it}_sleep_time", "time.${it}_wake_time") }
 
 /** LR4 role → the LR3 firmware's entity for the same thing. */
@@ -108,6 +112,9 @@ private val LR3_NAMES = mapOf(
     "sensor.status" to "sensor.robot_status", "number.clean_cycle_delay" to "number.cycle_delay",
     "switch.control_panel_lockout" to "switch.panel_lockout",
 )
+
+/** The Litter-Robot 3 firmware's "Cycle Delay" select options (since LR4/2026.11.0) → minutes. */
+private val LR3_CYCLE_DELAY = mapOf("3 minutes" to 3, "7 minutes" to 7, "15 minutes" to 15)
 
 private val CAT = Regex("""^(sensor|number|button)\.(?:.*_)?cat_(\d+)_([a-z_]+)$""")
 
@@ -228,6 +235,8 @@ fun haRobotJson(r: HaRobot, states: Map<String, JsonObject>): JsonObject {
             else -> put("robotStatus", status) // "On battery", "WiFi disabled", "Filter replacement in progress", …: shown as is
         }
         v("sensor.waste_drawer_level")?.toDoubleOrNull()?.let { put("DFILevelPercent", it) }
+        // The LR3 firmware has no drawer level; its cycles-since-full count stands in for it.
+        v("sensor.waste_drawer_cycles")?.toDoubleOrNull()?.let { put("DFINumberOfCycles", it.toInt()) }
         put("isDFIFull", on("binary_sensor.waste_drawer_full"))
         v("sensor.litter_level")?.toDoubleOrNull()?.let { l ->
             put("litterLevelPercentage", l)
@@ -239,7 +248,8 @@ fun haRobotJson(r: HaRobot, states: Map<String, JsonObject>): JsonObject {
             ?.let { put("nightLightMode", it.uppercase()) }
         level(v("select.night_light_brightness"))?.let { put("nightLightBrightness", it) }
         level(v("select.panel_brightness"))?.let { put("panelBrightnessHigh", it) }
-        v("number.clean_cycle_delay")?.toDoubleOrNull()?.let { put("cleanCycleWaitTime", it.toInt()) }
+        (v("number.clean_cycle_delay")?.toDoubleOrNull() ?: v("select.cycle_delay")?.let { LR3_CYCLE_DELAY[it] })
+            ?.let { put("cleanCycleWaitTime", it.toInt()) } // LR3 since 2026.11.0: a select of 3/7/15 minutes
         v("sensor.clean_cycles")?.toDoubleOrNull()?.let { put("odometerCleanCycles", it.toInt()); put("scoopsSavedCount", it.toInt()) }
         // The firmware's "Hopper Status": Disabled / Ready / Running / Needs refill / Not connected (no hopper).
         val hopper = v("sensor.hopper_status")?.takeIf { it != "unknown" && it != "unavailable" }
@@ -261,6 +271,15 @@ fun haRobotJson(r: HaRobot, states: Map<String, JsonObject>): JsonObject {
                 }
             }
         }
+        // Number entities' (min, max, step) as Home Assistant reports them, so settings follow the installed firmware
+        // (the 2026.11.0 firmware reduced "Odor Control Delay" from 30 to 10 minutes; older firmware keeps 30).
+        put("haNumberRange", JsonObject(r.roles.mapNotNull { (role, e) ->
+            if (!role.startsWith("number.")) return@mapNotNull null
+            val entityState = states[e] ?: return@mapNotNull null
+            val min = entityState.attr("min")?.toDoubleOrNull() ?: return@mapNotNull null
+            val max = entityState.attr("max")?.toDoubleOrNull() ?: return@mapNotNull null
+            role to buildJsonObject { put("min", min); put("max", max); put("step", entityState.attr("step")?.toDoubleOrNull() ?: 1.0) }
+        }.toMap()))
         putJsonObject("haEntities") { r.roles.forEach { (k, e) -> put(k, e) } }
         putJsonObject("haState") { r.roles.forEach { (k, e) -> states[e]?.state()?.let { put(k, it) } } }
         put("haHidden", JsonArray(r.hidden.sorted().map(::JsonPrimitive)))
@@ -569,11 +588,20 @@ fun haCommand(robot: Robot, command: String, value: String?): Triple<String, Str
         "panelBrightnessLow" -> call("select.panel_brightness", "select_option", "option" to "Low")
         "panelBrightnessMed" -> call("select.panel_brightness", "select_option", "option" to "Medium")
         "panelBrightnessHigh" -> call("select.panel_brightness", "select_option", "option" to "High")
-        "setClumpTime" -> call("number.clean_cycle_delay", "set_value", "value" to num("clumpTime").toInt())
+        "setClumpTime" -> if (robot.has("select.cycle_delay") && !robot.has("number.clean_cycle_delay")) {
+            // The LR3 firmware (since 2026.11.0) offers a select, not a free number.
+            val m = num("clumpTime").toInt()
+            call("select.cycle_delay", "select_option", "option" to (LR3_CYCLE_DELAY.entries.firstOrNull { it.value == m }?.key
+                ?: throw ApiException("The Litter-Robot 3 firmware only offers cycle delays of 3, 7 or 15 minutes")))
+        } else call("number.clean_cycle_delay", "set_value", "value" to num("clumpTime").toInt())
         "hopperOn" -> call("switch.hopper", "turn_on")
         "hopperOff" -> call("switch.hopper", "turn_off")
         "replaceFilter" -> call("button.replace_filter", "press")
         "emptyLitter" -> call("button.empty_litter", "press")
+        "resetWasteDrawer" -> call("button.reset_waste_drawer", "press") // LR3: zeroes the cycles-since-full estimate
+        "setOdorSensitivity" -> call("number.odor_control_sensitivity", "set_value", "value" to num("sensitivity").toInt())
+        "setWasteSenseTimeout" -> call("number.wastesense_timeout", "set_value", "value" to num("minutes"))
+        "setOdorDelay" -> call("number.odor_control_delay", "set_value", "value" to num("minutes"))
         else -> throw ApiException("Not available with the ESPHome firmware: $command")
     }
 }
@@ -584,5 +612,10 @@ private fun JsonArray?.orEmpty() = this ?: JsonArray(emptyList())
 /** Local mode: whether the robot's firmware has this entity, and its state ("on", "Auto", …). */
 fun Robot.has(role: String) = raw.o("haEntities")?.s(role) != null
 fun Robot.haState(role: String) = raw.o("haState")?.s(role)
+/** A firmware number entity's (min, max, step) as Home Assistant reports it, for settings UIs. */
+fun Robot.haNumberRange(role: String): Triple<Double, Double, Double>? {
+    val o = raw.o("haNumberRange")?.o(role) ?: return null
+    return Triple(o.d("min") ?: return null, o.d("max") ?: return null, (o.d("step") ?: 1.0).coerceAtLeast(0.1))
+}
 /** Roles whose entities exist but are disabled in Home Assistant. */
 fun Robot.haHidden(): List<String> = (raw["haHidden"] as? JsonArray)?.mapNotNull { it.str() }.orEmpty()

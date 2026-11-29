@@ -297,11 +297,13 @@ fun StatusLine(status: Pair<String, Long>, size: Int = 13) = Row(verticalAlignme
 @Composable
 private fun WasteIndicator(r: Robot, compact: Boolean = false) {
     val level = if (r.isDrawerFull) 100 else r.wastePercent
+    // The Litter-Robot 3 reports no drawer level, only the firmware's cycles-since-full count.
+    val label = when { r.isDrawerFull -> "Full"; r.wastePercent == 0 && r.drawerCycles != null -> "${r.drawerCycles} cycles"; else -> "${r.wastePercent}%" }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Waste:", color = W.Text, fontSize = 13.sp); Spacer(Modifier.height(8.dp))
         if (compact) LevelBar(level / 100f, wasteColor(level)) else WasteIcon(level)
         Spacer(Modifier.height(8.dp))
-        Text(if (r.isDrawerFull) "Full" else "${r.wastePercent}%", color = W.Text, fontSize = 13.sp)
+        Text(label, color = W.Text, fontSize = 13.sp)
     }
 }
 
