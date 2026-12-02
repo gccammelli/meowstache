@@ -656,7 +656,7 @@ private fun HaNumberDialog(n: HaNumber, current: Double?, onDismiss: () -> Unit,
 @Composable
 private fun Lr3CycleDelayDialog(current: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
     val options = listOf(3, 7, 15)
-    var sel by remember { mutableIntStateOf(options.indices.minByOrNull { kotlin.math.abs(options[it] - current) } ?: 0) }
+    var sel by remember { mutableIntStateOf(options.indices.minBy { kotlin.math.abs(options[it] - current) }) }
     AlertDialog(onDismissRequest = onDismiss, containerColor = W.Card,
         title = { Text("Cycle Delay", color = W.Text) },
         text = {

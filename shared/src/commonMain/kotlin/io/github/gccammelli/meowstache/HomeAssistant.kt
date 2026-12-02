@@ -562,7 +562,7 @@ fun Pet.haSlots(): List<Triple<String, Int, List<String>>> = raw.a("haSlots").ma
 
 /** The LR3's cycle delay options, as its "Cycle Delay" select names them; the nearest one to [minutes] wins (ties to the shorter). */
 private fun lr3CycleDelay(minutes: Double): String =
-    listOf(3, 7, 15).minByOrNull { kotlin.math.abs(it - minutes) }?.let { "$it minutes" } ?: "7 minutes"
+    "${listOf(3, 7, 15).minBy { kotlin.math.abs(it - minutes) }} minutes"
 
 fun haCommand(robot: Robot, command: String, value: String?): Triple<String, String, JsonObject> {
     fun call(role: String, service: String, vararg extra: Pair<String, Any>) = haService(robot, role, service, *extra)

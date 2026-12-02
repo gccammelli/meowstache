@@ -68,9 +68,14 @@ class UpstreamScreenTest {
 
     private val posts = java.util.concurrent.ConcurrentLinkedQueue<String>()
 
+    private var failPosts = false
+    private val disabled = mutableSetOf<String>()
+
     private fun device(model: String, vararg e: Triple<String, String, String>) = buildJsonObject {
         put("id", "dev"); put("name", "Robot"); put("model", model); put("sw", UPSTREAM_LR4_TAG)
-        put("entities", JsonArray(e.map { (d, o, n) -> buildJsonObject { put("entity_id", "$d.$o"); put("original_name", n) } }))
+        put("entities", JsonArray(e.map { (d, o, n) -> buildJsonObject {
+            put("entity_id", "$d.$o"); put("original_name", n); if ("$d.$o" in disabled) put("disabled_by", "user")
+        } }))
     }
 
     /** Puts a robot built from [entities] on screen, with every service call recorded instead of sent. */
@@ -80,7 +85,10 @@ class UpstreamScreenTest {
         val field = Repo::class.java.getDeclaredField("ha").apply { isAccessible = true }
         val original = (field.get(Repo) as LocalHa).backend
         field.set(Repo, LocalHa(object : HaBackend by original {
-            override suspend fun post(path: String, body: String): String { posts += path; return "[]" }
+            override suspend fun post(path: String, body: String): String {
+                if (failPosts) throw ApiException("boom")
+                posts += path; return "[]"
+            }
         }))
         Repo.state.value = Repo.state.value.copy(robots = listOf(robot))
         return robot
@@ -161,5 +169,56 @@ class UpstreamScreenTest {
         compose.onNodeWithText("0.0").assertExists()
         compose.onNodeWithContentDescription("More").performClick()
         compose.onNodeWithText("Cancel").performClick()
+    }
+
+    private val wasteSense = listOf(
+        Triple("sensor", "w_status", "Status"), Triple("number", "w_cycle_delay", "Clean Cycle Delay"),
+        Triple("number", "w_sensitivity", "Odor Control Sensitivity"), Triple("number", "w_timeout", "WasteSense Timeout"),
+        Triple("number", "w_delay", "Odor Control Delay"))
+
+    @Test fun lr4WithoutSleepEntitiesKeepsTheCloudStyleSleepDialogAndNoDrawerReset() {
+        val r = install("Litter Robot 4", wasteSense, "sensor.w_status" to "Ready", "number.w_cycle_delay" to "7")
+        show { RobotScreen(rememberNavController(), r.serial) }
+        compose.onNodeWithText("Controls").performClick()
+        compose.onNodeWithText("Reset Drawer").assertDoesNotExist()
+        compose.onNodeWithText("Sleep Mode", substring = false).performScrollTo().performClick()
+        compose.onNodeWithText("Sleep now").assertDoesNotExist()
+    }
+
+    @Test fun lr4WithAScheduleKeepsTheScheduleDialogEvenIfASleepSwitchExists() {
+        val r = install("Litter Robot 4", wasteSense + listOf(Triple("switch", "w_sleep", "Sleep"), Triple("switch", "w_monday", "Monday Sleep Schedule")),
+            "sensor.w_status" to "Ready", "switch.w_sleep" to "on", "switch.w_monday" to "off")
+        show { RobotScreen(rememberNavController(), r.serial) }
+        compose.onNodeWithText("Controls").performClick()
+        compose.onNodeWithText("Sleep Mode", substring = false).performScrollTo().performClick()
+        compose.onNodeWithText("Sleep now").assertDoesNotExist()
+    }
+
+    @Test fun failedSleepSwitchAndResetCommandsReportTheError() {
+        val r = install("Litter Robot 3", lr3, "select.lr3_cycle_delay" to "7 minutes", "sensor.lr3_status" to "Ready", "switch.lr3_sleep" to "off")
+        failPosts = true
+        show { RobotScreen(rememberNavController(), r.serial) }
+        compose.onNodeWithText("Controls").performClick()
+        compose.onNodeWithText("Reset Drawer").performScrollTo().assertExists()
+        compose.onNodeWithText("Sleep Mode", substring = false).performScrollTo().performClick()
+        compose.onAllNodes(isToggleable()).onFirst().performClick()
+        compose.onNodeWithText("Save", substring = false).performClick()
+        compose.waitUntil(5000) { compose.waitForIdle(); messages.any { it.startsWith("Failed:") } }
+    }
+
+    @Test fun lr4CycleDelayKeepsTheStepperAndMissingWasteSenseValuesShowADash() {
+        disabled += setOf("number.w_timeout", "number.w_delay")
+        val r = install("Litter Robot 4", wasteSense, "sensor.w_status" to "Ready", "number.w_cycle_delay" to "7")
+        failPosts = true
+        show { DeviceSettingsScreen(rememberNavController(), r.serial) }
+        compose.onNodeWithText("Cycle Delay").performScrollTo().performClick()
+        compose.onNodeWithText("This robot's hardware offers 3, 7 or 15 minutes.").assertDoesNotExist()
+        compose.onNodeWithText("Cancel", substring = false).performClick()
+        compose.onNodeWithText("Odor Control Sensitivity").performScrollTo().assertExists()
+        compose.onNodeWithText("Value: —").assertExists()
+        compose.onNodeWithText("Odor Control Sensitivity").performClick()
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Save", substring = false).performClick()
+        compose.waitUntil(5000) { compose.waitForIdle(); messages.any { it.startsWith("Failed:") } }
     }
 }

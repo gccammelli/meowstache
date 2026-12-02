@@ -124,4 +124,9 @@ class UpstreamCompatibilityTest {
         assertTrue(assertFailsWith<ApiException> { haCommand(plain, "setOdorDelay", """{"delay": 1}""") }.message!!.contains("odor control delay"))
         assertTrue(assertFailsWith<ApiException> { haCommand(plain, "resetWasteDrawer", null) }.message!!.contains("reset waste drawer"))
     }
+
+    @Test fun cycleDelayCommandFailsExplicitlyWhenTheRobotHasNeitherDelayEntity() {
+        val plain = Robot(haRobotJson(haRobot(device("Litter Robot 4", Triple("switch", "n_power", "Power"))), states()))
+        assertTrue(assertFailsWith<ApiException> { haCommand(plain, "setClumpTime", """{"clumpTime": 7}""") }.message!!.contains("clean cycle delay"))
+    }
 }
