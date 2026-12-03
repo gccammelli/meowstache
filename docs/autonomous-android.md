@@ -65,7 +65,7 @@ In repository Settings → Secrets and variables → Actions:
 
 Run **Actions → Upstream Android → Run workflow** once to verify credentials and
 scheduling. If the tracked firmware is already current, only detection runs.
-The current baseline is `LR4/2026.10.0`.
+The current baseline is `LR4/2026.11.0`.
 
 The agent has no GitHub write credential, signing key, real HA credentials or
 physical-device access. It returns a structured patch as its final step.

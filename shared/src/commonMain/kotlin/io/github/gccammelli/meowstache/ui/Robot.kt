@@ -779,7 +779,6 @@ private fun LocalSleepDialog(r: Robot, onDismiss: () -> Unit) {
 @Composable
 private fun LocalSleepNowDialog(r: Robot, onDismiss: () -> Unit) {
     val ctx = LocalPlatform.current
-    val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(r.haState("switch.sleep") == "on") }
     AlertDialog(onDismissRequest = onDismiss, containerColor = W.Card,
         title = { Text("Sleep Mode", color = W.Text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
@@ -800,7 +799,7 @@ private fun LocalSleepNowDialog(r: Robot, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 onDismiss()
-                scope.launch { Repo.haCall(r, "switch.sleep", if (on) "turn_on" else "turn_off").onFailure { ctx.toast("Failed: ${it.message}") } }
+                Repo.launch { Repo.haCall(r, "switch.sleep", if (on) "turn_on" else "turn_off").onFailure { ctx.toast("Failed: ${it.message}") } }
             }) { Text("Save", color = W.Accent) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = W.Text2) } })
