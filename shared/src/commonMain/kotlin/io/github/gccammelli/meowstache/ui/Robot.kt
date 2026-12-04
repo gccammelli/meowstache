@@ -368,8 +368,12 @@ private fun ControlsTab(r: Robot) {
                 val mode = r.nightLightMode
                 ControlButton(Icons.Filled.Lightbulb, "Lights", when (mode) { "OFF" -> "Off"; "AUTO" -> "Auto"; else -> "On" },
                     if (mode == "OFF") W.Icon else W.Green, Modifier.weight(1f)) { lights = true }
-                ControlButton(Icons.Filled.Bedtime, "Sleep Mode", if (r.sleepEnabled) "Enabled" else "Disabled", if (r.sleepEnabled) W.Green else W.Icon,
-                    Modifier.weight(1f)) { sleep = true }
+                // The LR3 firmware has no per-day schedule: its manual Sleep switch (on = asleep until turned off) is the sleep state instead.
+                val manualSleep = r.has("switch.sleep") && !r.has("switch.monday_sleep_schedule")
+                val sleeping = r.haState("switch.sleep") == "on"
+                ControlButton(Icons.Filled.Bedtime, "Sleep Mode",
+                    if (manualSleep) (if (sleeping) "Sleeping" else "Awake") else if (r.sleepEnabled) "Enabled" else "Disabled",
+                    if (if (manualSleep) sleeping else r.sleepEnabled) W.Green else W.Icon, Modifier.weight(1f)) { sleep = true }
             }
             Spacer(Modifier.height(24.dp))
             Row {
@@ -388,12 +392,25 @@ private fun ControlsTab(r: Robot) {
                     pending = Pending("Empty all litter?", "${r.name} turns to pour all of its litter into the waste drawer, e.g. to change litter. " +
                         "Make sure no cat is inside and the drawer has room.", "Empty", "emptyLitter")
                 }
+                // LR3: the firmware's estimate of cycles collected since the drawer was last emptied; the button zeroes it.
+                if (r.has("button.reset_waste_drawer")) ControlButton(Icons.Filled.DeleteSweep, "Reset Drawer",
+                    r.haState("sensor.waste_drawer_cycles")?.toDoubleOrNull()?.let { "${it.toInt()} cycles" }, W.Icon, Modifier.weight(1f)) {
+                    pending = Pending("Reset waste drawer count?",
+                        "Sets ${r.name}'s waste-drawer cycle estimate back to zero. Use it after emptying the drawer; the count is the firmware's own estimate.",
+                        "Reset", "resetWasteDrawer")
+                }
             }
         }
     }
     pending?.let { p -> ConfirmDialog(p.title, p.text, p.confirm, { run(p.command, p.value) }, { pending = null }) }
     if (lights) LightsDialog(r, { lights = false }) { c, v -> run(c, v) }
-    if (sleep) { if (Repo.localMode && r.has("switch.monday_sleep_schedule")) LocalSleepDialog(r) { sleep = false } else SleepDialog(r) { sleep = false } }
+    if (sleep) {
+        when {
+            Repo.localMode && r.has("switch.monday_sleep_schedule") -> LocalSleepDialog(r) { sleep = false }
+            Repo.localMode && r.has("switch.sleep") -> LocalSleepNowDialog(r) { sleep = false }
+            else -> SleepDialog(r) { sleep = false }
+        }
+    }
     val robotFilter = r.has("button.replace_filter")
     if (filter) ConfirmDialog("Replace Filter", "Mark the carbon filter as replaced today? A new filter every 3 months is recommended. " +
         if (robotFilter) "This also starts the robot's own filter replacement mode (the firmware's Replace Filter)." else "This is tracked on this phone; the robot's own filter reminder isn't reachable through the public API.", "Replaced",
@@ -423,6 +440,7 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
     var delay by remember { mutableStateOf(false) }
     var litter by remember { mutableStateOf(false) }
     var scoops by remember { mutableStateOf(false) }
+    var odor by remember { mutableStateOf<HaNumber?>(null) }
     val lit = Repo.local.collectAsState().value.litter[r.serial]
     Screen({ BackTopBar("Device Settings", { nav.popBackStack() }) }) {
         Scroll {
@@ -465,6 +483,7 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
                 "sleep schedule (the 7 \"… Sleep Schedule\" switches and 14 sleep/wake times)".takeIf { hidden.any { "sleep_schedule" in it || "sleep_time" in it || "wake_time" in it } },
                 "LitterHopper on/off (\"Hopper\")".takeIf { "switch.hopper" in hidden },
                 "Auto Cycle".takeIf { "switch.auto_cycle" in hidden },
+                "the WasteSense tuning (\"Odor Control Delay\" and \"WasteSense Timeout\")".takeIf { "number.odor_control_delay" in hidden || "number.wastesense_timeout" in hidden },
             )
             if (Repo.localMode && missing.isNotEmpty()) {
                 Spacer(Modifier.height(14.dp))
@@ -493,6 +512,25 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
                     }
                 }
             }
+            // LR4/2026.11.0: the WasteSense build's odor-control settings, with the firmware's own ranges.
+            val wasteSense = listOf(
+                HaNumber("number.odor_control_sensitivity", "Odor Control Sensitivity", 1.0, 10.0, 1.0, "Scale: 1–10", "setOdorSensitivity", "sensitivity",
+                    "How large an odor rise must be for a visit to count as poop. 5 is the stock threshold; higher values detect smaller rises."),
+                HaNumber("number.wastesense_timeout", "WasteSense Timeout", 0.5, 5.0, 0.5, "Minutes", "setWasteSenseTimeout", "timeout",
+                    "How long the robot keeps watching for poop after the cat leaves before recording the visit as urine."),
+                HaNumber("number.odor_control_delay", "Odor Control Delay", 0.0, 10.0, 0.5, "Minutes", "setOdorDelay", "delay",
+                    "How long the cat must be gone before a poop cycle starts. The firmware's maximum is 10 minutes since this release."),
+            ).filter { r.has(it.role) }
+            if (wasteSense.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                WCard(Modifier.fillMaxWidth()) {
+                    Text("WasteSense™", color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Odor-control tuning, saved on the robot.", color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    wasteSense.forEach { n ->
+                        ListRow(n.label, "Value: ${r.haState(n.role)?.toDoubleOrNull()?.let { haNumberText(it, n.step) } ?: "—"}", { odor = n })
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             WCard(Modifier.fillMaxWidth()) {
                 ListRow("Reset Scoops Saved", null, { scoops = true })
@@ -514,10 +552,23 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
             },
             dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel", color = W.Text2) } })
     }
-    if (delay) CycleDelaySheet(r.waitMinutes, { delay = false }) { m ->
+    fun saveDelay(m: Int) {
         scope.launch {
             Repo.command(r, "setClumpTime", "{\"clumpTime\": $m}")
                 .onFailure { ctx.toast("Failed: ${it.message}") }
+        }
+    }
+    if (delay) {
+        // The LR3's delay is a select with exactly 3, 7 or 15 minutes; the LR4's stepper stays as is.
+        if (r.has("select.cycle_delay") && !r.has("number.clean_cycle_delay")) Lr3CycleDelayDialog(r.waitMinutes, { delay = false }) { m -> saveDelay(m) }
+        else CycleDelaySheet(r.waitMinutes, { delay = false }) { m -> saveDelay(m) }
+    }
+    odor?.let { n ->
+        HaNumberDialog(n, r.haState(n.role)?.toDoubleOrNull(), { odor = null }) { v ->
+            scope.launch {
+                Repo.command(r, n.command, "{\"${n.key}\": $v}")
+                    .onFailure { ctx.toast("Failed: ${it.message}") }
+            }
         }
     }
     if (litter) LitterDialog(lit ?: io.github.gccammelli.meowstache.Litter(), { litter = false }) { l ->
@@ -568,6 +619,55 @@ private fun CycleDelaySheet(current: Int, onDismiss: () -> Unit, onSave: (Int) -
             Pill("Cancel", onDismiss, Modifier.fillMaxWidth().padding(horizontal = 40.dp))
         }
     }
+}
+
+/** A firmware number entity the app can edit: its Home Assistant role, the app's command for it and the firmware's own range. */
+private data class HaNumber(val role: String, val label: String, val min: Double, val max: Double, val step: Double,
+                            val unitLabel: String, val command: String, val key: String, val hint: String)
+
+/** [v] as the stepper shows it: whole numbers without decimals, half-steps with one. */
+private fun haNumberText(v: Double, step: Double) = if (step >= 1.0) "%.0f".format(v) else "%.1f".format(v)
+
+/** The stepper for one firmware number, bounded by the firmware's own range so an out-of-range value is never sent. */
+@Composable
+private fun HaNumberDialog(n: HaNumber, current: Double?, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+    var v by remember { mutableStateOf((current ?: n.min).coerceIn(n.min, n.max)) }
+    AlertDialog(onDismissRequest = onDismiss, containerColor = W.Card,
+        title = { Text(n.label, color = W.Text) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(n.hint, color = W.Text2, fontSize = 12.sp)
+                Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Less", tint = if (v > n.min) W.Accent else W.Muted,
+                        modifier = Modifier.size(36.dp).clickable(enabled = v > n.min) { v = (v - n.step).coerceIn(n.min, n.max) })
+                    Text(haNumberText(v, n.step), color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 20.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "More", tint = if (v < n.max) W.Accent else W.Muted,
+                        modifier = Modifier.size(36.dp).clickable(enabled = v < n.max) { v = (v + n.step).coerceIn(n.min, n.max) })
+                }
+                Text(n.unitLabel, color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(v); onDismiss() }, enabled = v != current) { Text("Save", color = W.Accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = W.Text2) } })
+}
+
+/** The LR3's cycle delay: a select whose only options are 3, 7 and 15 minutes (its hardware rejects every other value). */
+@Composable
+private fun Lr3CycleDelayDialog(current: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    val options = listOf(3, 7, 15)
+    var sel by remember { mutableIntStateOf(options.indices.minBy { kotlin.math.abs(options[it] - current) }) }
+    AlertDialog(onDismissRequest = onDismiss, containerColor = W.Card,
+        title = { Text("Cycle Delay", color = W.Text) },
+        text = {
+            Column {
+                Text("Minutes to wait after a cat leaves before the robot cleans.", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("This robot's hardware offers 3, 7 or 15 minutes.", color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Segmented(options.map { "$it" }, sel, { sel = it }, dark = true, modifier = Modifier.padding(top = 16.dp))
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(options[sel]); onDismiss() }) { Text("Save", color = W.Accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = W.Text2) } })
 }
 
 /** Litter brand and formulation; the official service stores these on its servers, here they're kept on the phone. */
@@ -673,6 +773,36 @@ private fun LocalSleepDialog(r: Robot, onDismiss: () -> Unit) {
             }) { Text("OK", color = W.Accent) } },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel", color = W.Text2) } })
     }
+}
+
+/** Local mode, LR3: the firmware's manual Sleep switch — on starts an 8-hour sleep window the firmware keeps refreshing until it's turned off. */
+@Composable
+private fun LocalSleepNowDialog(r: Robot, onDismiss: () -> Unit) {
+    val ctx = LocalPlatform.current
+    var on by remember { mutableStateOf(r.haState("switch.sleep") == "on") }
+    AlertDialog(onDismissRequest = onDismiss, containerColor = W.Card,
+        title = { Text("Sleep Mode", color = W.Text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Sleep now", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("While Sleep is on, ${r.name} won't cycle: the firmware holds an 8-hour sleep window and keeps refreshing it until the switch is turned off.",
+                            color = W.Text2, fontSize = 12.sp)
+                    }
+                    androidx.compose.material3.Switch(on, { on = it })
+                }
+                Text("This is a manual control, not a schedule — this robot's firmware has no per-day sleep schedule.",
+                    color = W.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                Repo.launch { Repo.haCall(r, "switch.sleep", if (on) "turn_on" else "turn_off").onFailure { ctx.toast("Failed: ${it.message}") } }
+            }) { Text("Save", color = W.Accent) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = W.Text2) } })
 }
 
 /** The robot's sleep schedule as the official app shows it (weekdays / weekends). Read-only: the edit mutation isn't known. */
