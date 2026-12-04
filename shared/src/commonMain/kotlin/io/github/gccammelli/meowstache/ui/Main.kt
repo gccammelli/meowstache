@@ -298,7 +298,7 @@ fun StatusLine(status: Pair<String, Long>, size: Int = 13) = Row(verticalAlignme
 private fun WasteIndicator(r: Robot, compact: Boolean = false) {
     val level = if (r.isDrawerFull) 100 else r.wastePercent
     // The LR3 has no drawer level; the firmware estimates it as clean cycles since the drawer was last emptied. Show that count, not a made-up percentage.
-    val cycles = r.haState("sensor.waste_drawer_cycles")?.toDoubleOrNull()?.toInt()
+    val cycles = if (r.has("sensor.waste_drawer_level")) null else r.haState("sensor.waste_drawer_cycles")?.toDoubleOrNull()?.toInt()
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Waste:", color = W.Text, fontSize = 13.sp); Spacer(Modifier.height(8.dp))
         if (compact) LevelBar(level / 100f, wasteColor(level)) else WasteIcon(level)

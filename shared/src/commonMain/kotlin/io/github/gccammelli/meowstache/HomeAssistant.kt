@@ -237,7 +237,7 @@ fun haRobotJson(r: HaRobot, states: Map<String, JsonObject>): JsonObject {
             else -> put("robotStatus", status) // "On battery", "WiFi disabled", "Filter replacement in progress", …: shown as is
         }
         v("sensor.waste_drawer_level")?.toDoubleOrNull()?.let { put("DFILevelPercent", it) }
-        put("isDFIFull", on("binary_sensor.waste_drawer_full"))
+        put("isDFIFull", on("binary_sensor.waste_drawer_full") || status == "Waste drawer full")
         v("sensor.litter_level")?.toDoubleOrNull()?.let { l ->
             put("litterLevelPercentage", l)
             // shortcut: thresholds guessed from the official app's states; tune with real firmware readings.
