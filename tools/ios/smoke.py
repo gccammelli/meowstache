@@ -240,6 +240,8 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        raise SystemExit(f"iPhone smoke failed ({type(exc).__name__}); not a successful test run") from None
+        # Only UI-label assertions carry a message; other errors may hold private device details, so keep them type-only.
+        detail = f": {exc}" if isinstance(exc, AssertionError) and str(exc).startswith("UI did not show ") else ""
+        raise SystemExit(f"iPhone smoke failed ({type(exc).__name__}{detail}); not a successful test run") from None
     finally:
         signal.alarm(0)
