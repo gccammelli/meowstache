@@ -21,9 +21,15 @@ exec 9>"$runtime/x1-smoke.lock"
 flock -n 9 || exit 0
 [[ $(cat "$private/iphone-smoke-enabled" 2>/dev/null || true) == true ]] || exit 0
 
+# The developer disk image unmounts whenever the phone restarts or is plugged back in: mount it and ask again. A phone
+# that still isn't ready is a failed run, not a pass, so the unit's failure alert fires instead of the smoke lapsing unseen.
 if ! bash "$project_dir/tools/ios/doctor.sh"; then
-  echo "iPhone is not ready; scheduled smoke skipped"
-  exit 0
+  timeout 120 "$project_dir/build/ios-tools/python/bin/pymobiledevice3" mounter auto-mount >/dev/null 2>&1 ||
+    echo "The developer disk image could not be mounted"
+  if ! bash "$project_dir/tools/ios/doctor.sh"; then
+    echo "iPhone is not ready; the smoke did not run"
+    exit 1
+  fi
 fi
 
 tunnel_pid=

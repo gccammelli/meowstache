@@ -135,7 +135,9 @@ a preinstalled WDA over a RemoteXPC tunnel.
 
 The X1 timer runs `tools/ios/x1-smoke-gate.sh`, which starts a short-lived
 privileged RemoteXPC tunnel and loopback-only Appium server, runs the smoke, and
-cleans both processes up. It skips when the phone is absent or not ready. The
+cleans both processes up. When the phone is not ready it mounts the developer disk
+image (which unmounts on every restart or replug) and checks again; a phone that is
+still absent or not ready fails the run, so the unit's failure alert fires. The
 private `iphone-smoke-enabled` marker must contain `true`; logs and evidence
 remain under ignored `build/` paths. This scheduled smoke validates the installed
 test build; installing each new CI candidate is a separate gate. Pass `pandy`

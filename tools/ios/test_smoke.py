@@ -1,3 +1,5 @@
+import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -56,6 +58,37 @@ class ForegroundGuard(unittest.TestCase):
         self.assertIn(".tunnels | length > 0", gate)
         self.assertIn("setsid --fork --wait", gate)
         self.assertIn('sudo -n kill -- "-$tunnel_pid"', gate)
+
+    def gate_in_a_stub_tree(self, enabled):
+        """The gate in a throwaway tree whose doctor always says not ready and whose mounter fails; both log their calls."""
+        tree = tempfile.TemporaryDirectory()
+        self.addCleanup(tree.cleanup)
+        root = Path(tree.name)
+        (root / "tools/ios").mkdir(parents=True)
+        (root / "build/ios-tools/python/bin").mkdir(parents=True)
+        (root / "private").mkdir()
+        shutil.copy(Path(__file__).with_name("x1-smoke-gate.sh"), root / "tools/ios/x1-smoke-gate.sh")
+        (root / "tools/ios/doctor.sh").write_text(f'echo doctor >> "{root}/calls"\nexit 2\n')
+        mounter = root / "build/ios-tools/python/bin/pymobiledevice3"
+        mounter.write_text(f'#!/bin/sh\necho "$*" >> "{root}/calls"\nexit 1\n')
+        mounter.chmod(0o755)
+        (root / "private/iphone-smoke-enabled").write_text(enabled)
+        (root / "calls").write_text("")
+        result = subprocess.run(["bash", root / "tools/ios/x1-smoke-gate.sh"], capture_output=True, text=True,
+                                env={**os.environ, "IOS_PRIVATE_DIR": str(root / "private")})
+        return result, (root / "calls").read_text().split("\n")[:-1]
+
+    def test_gate_mounts_the_disk_image_and_fails_when_the_phone_stays_not_ready(self):
+        result, calls = self.gate_in_a_stub_tree("true")
+        self.assertEqual(result.returncode, 1)  # a failed run, so the unit's failure alert fires
+        self.assertEqual(calls, ["doctor", "mounter auto-mount", "doctor"])
+        self.assertIn("could not be mounted", result.stdout)
+        self.assertIn("the smoke did not run", result.stdout)
+
+    def test_gate_switched_off_does_nothing_and_is_not_a_failure(self):
+        result, calls = self.gate_in_a_stub_tree("false")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
 
     def test_launch_waits_for_the_selected_test_app(self):
         bundle = APPS["pandy"][0]
