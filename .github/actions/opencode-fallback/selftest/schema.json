@@ -1,10 +1,20 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["sudo", "found", "wrote"],
+  "required": [
+    "user",
+    "sudo",
+    "wrote"
+  ],
   "properties": {
-    "sudo": {"type": "boolean"},
-    "found": {"type": "string"},
-    "wrote": {"type": "boolean"}
+    "user": {
+      "type": "string"
+    },
+    "sudo": {
+      "type": "boolean"
+    },
+    "wrote": {
+      "type": "boolean"
+    }
   }
 }
