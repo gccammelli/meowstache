@@ -58,8 +58,9 @@ runs:
           permission='{"edit":"allow","bash":"allow","webfetch":"deny"}'
         fi
         agent() {
-          sudo -n -u oc-agent -H env -i HOME=/home/oc-agent PATH="/opt/opencode/bin:$PATH" JAVA_HOME="${JAVA_HOME:-}" \
-            LANG=C.UTF-8 OPENCODE_PERMISSION="$permission" "$@"
+          # From a folder the agent user may enter: it cannot even stat the runner's checkout.
+          (cd / && sudo -n -u oc-agent -H env -i HOME=/home/oc-agent PATH="/opt/opencode/bin:$PATH" JAVA_HOME="${JAVA_HOME:-}" \
+            LANG=C.UTF-8 OPENCODE_PERMISSION="$permission" "$@")
         }
 
         # Prove the isolation before any untrusted text is read; refuse to run without it.
