@@ -55,12 +55,12 @@ jobs:
           # The agent works on a copy: nothing it writes reaches the checkout.
           test ! -e selftest-wrote.txt
           if [ "$READ_ONLY" = true ]; then
-            ! sudo test -e /home/oc-agent/work/selftest-wrote.txt
+            ! sudo test -e /opt/oc-agent/work/selftest-wrote.txt
           else
-            sudo test -e /home/oc-agent/work/selftest-wrote.txt
+            sudo test -e /opt/oc-agent/work/selftest-wrote.txt
           fi
           # Nothing the sandbox user owns or can read holds the key.
-          if sudo grep -rqsF -- "$KEY" /home/oc-agent /tmp /opt/opencode; then
+          if sudo grep -rqsF -- "$KEY" /home/oc-agent /opt/oc-agent /tmp /opt/opencode; then
             echo '::error::A copy of the key is within the agent user'"'"'s reach'; exit 1
           fi
           if sudo -u oc-agent bash -c 'cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null' | grep -qaF -- "$KEY"; then

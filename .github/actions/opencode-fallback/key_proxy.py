@@ -14,18 +14,22 @@ UPSTREAM_PREFIX = '/inference/go/openai/v1'
 PATH = re.compile(r'/v1(/[A-Za-z0-9_-]+)+(\?[A-Za-z0-9_=&.-]*)?')
 DROP = {'host', 'authorization', 'x-api-key', 'content-length', 'connection', 'accept-encoding', 'transfer-encoding',
         'proxy-authorization', 'cookie'}
+MAX_BODY = 32 * 1024 * 1024
 KEY = sys.stdin.readline().strip()
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
+    timeout = 120  # a caller that stalls mid-request is dropped
 
     def forward(self):
         self.close_connection = True
-        if not PATH.fullmatch(self.path) or 'chunked' in self.headers.get('Transfer-Encoding', '').lower():
+        length = self.headers.get('Content-Length') or '0'
+        if (not PATH.fullmatch(self.path) or 'chunked' in self.headers.get('Transfer-Encoding', '').lower()
+                or not length.isdigit() or int(length) > MAX_BODY):
             self.send_error(404)
             return
-        body = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        body = self.rfile.read(int(length))
         headers = {k: v for k, v in self.headers.items() if k.lower() not in DROP}
         headers.update({'Authorization': 'Bearer ' + KEY, 'Content-Length': str(len(body)), 'Accept-Encoding': 'identity'})
         upstream = http.client.HTTPSConnection(UPSTREAM_HOST, timeout=900)

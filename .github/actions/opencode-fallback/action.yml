@@ -43,7 +43,8 @@ runs:
         # The agent reads untrusted text and may run commands, so it must never be able to read the key.
         # A proxy owned by the runner user holds the key; the agent runs as another user, without sudo,
         # on a copy of the checkout, and reaches the model only through the proxy.
-        python3 -I "$GITHUB_ACTION_PATH/key_proxy.py" <<<"$OC_KEY" > "$RUNNER_TEMP/oc-port" &
+        # The key reaches the proxy on stdin only: not in its environment, not in a file.
+        env -u OC_KEY python3 -I "$GITHUB_ACTION_PATH/key_proxy.py" <<<"$OC_KEY" > "$RUNNER_TEMP/oc-port" &
         proxy=$!
         unset OC_KEY
         trap 'kill "$proxy" 2>/dev/null || true; sudo pkill -KILL -u oc-agent 2>/dev/null || true' EXIT
@@ -51,7 +52,10 @@ runs:
         port=$(cat "$RUNNER_TEMP/oc-port")
         [[ "$port" =~ ^[0-9]+$ ]] || { echo '::error::The key proxy did not start'; exit 1; }
 
-        id oc-agent >/dev/null 2>&1 || sudo useradd --create-home --shell /bin/bash oc-agent
+        # A fresh account every time: one that already exists could carry groups or sudo rules.
+        if id oc-agent >/dev/null 2>&1; then echo '::error::An oc-agent account already exists on this runner'; exit 1; fi
+        sudo useradd --create-home --shell /bin/bash oc-agent
+        [ "$(id -nG oc-agent)" = oc-agent ] || { echo '::error::The agent user is in extra groups'; exit 1; }
         if [ "$OC_READONLY" = true ]; then
           permission='{"edit":"deny","bash":"deny","webfetch":"deny"}'
         else
@@ -72,7 +76,9 @@ runs:
         code=$(agent curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer held-by-proxy' "http://127.0.0.1:$port/v1/models")
         [ "$code" = 200 ] || { echo "::error::The key proxy answered $code: the OpenCode key is missing, wrong or out of credit"; exit 1; }
 
-        work=/home/oc-agent/work
+        # Under a root-owned folder, so the agent cannot swap a read-only copy for one of its own.
+        sudo install -d -o root -g root -m 755 /opt/oc-agent
+        work=/opt/oc-agent/work
         sudo rm -rf "$work"
         sudo cp -a "$GITHUB_WORKSPACE" "$work"
         if sudo grep -qi 'extraheader' "$work/.git/config"; then echo '::error::The checkout holds credentials'; exit 1; fi
