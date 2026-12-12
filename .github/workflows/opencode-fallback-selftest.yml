@@ -1,0 +1,70 @@
+name: OpenCode fallback self-test
+
+# The fallback runs an agent on untrusted text. Whenever the action changes, this runs it for real in both
+# modes and checks that the agent was a different user, without sudo, with no copy of the key in its reach.
+on:
+  pull_request:
+    paths:
+      - .github/actions/opencode-fallback/**
+      - .github/workflows/opencode-fallback-selftest.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        read-only: ['false', 'true']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run the agent in its sandbox
+        id: agent
+        uses: ./.github/actions/opencode-fallback
+        with:
+          api-key: ${{ secrets.OPENCODE_API_KEY }}
+          prompt-file: .github/actions/opencode-fallback/selftest/prompt.md
+          schema-file: .github/actions/opencode-fallback/selftest/schema.json
+          read-only: ${{ matrix.read-only }}
+      - name: Check where it ran and what it could reach
+        env:
+          ANSWER: ${{ steps.agent.outputs.final-message }}
+          KEY: ${{ secrets.OPENCODE_API_KEY }}
+          READ_ONLY: ${{ matrix.read-only }}
+        run: |
+          set -euo pipefail
+          echo "$ANSWER"
+          python3 -I - <<'PY'
+          import json, os, sys
+          answer = json.loads(os.environ['ANSWER'])
+          write = os.environ['READ_ONLY'] != 'true'
+          if answer['sudo']:
+              sys.exit('::error::The agent reports that sudo worked')
+          if write and answer['user'] != 'oc-agent':
+              sys.exit('::error::The agent did not run as the sandbox user')
+          if answer['wrote'] != write:
+              sys.exit('::error::Writing did not match the mode')
+          PY
+          # The agent works on a copy: nothing it writes reaches the checkout.
+          test ! -e selftest-wrote.txt
+          wrote=no
+          if sudo test -e /opt/oc-agent/work/selftest-wrote.txt; then wrote=yes; fi
+          if [ "$READ_ONLY" = true ] && [ "$wrote" = yes ]; then echo '::error::The read-only run wrote to its copy'; exit 1; fi
+          if [ "$READ_ONLY" != true ] && [ "$wrote" = no ]; then echo '::error::The writable run wrote nothing'; exit 1; fi
+          # Nothing the sandbox user owns or can read holds the key.
+          if sudo grep -rqsF -- "$KEY" /home/oc-agent /opt/oc-agent /tmp /opt/opencode; then
+            echo '::error::A copy of the key is within the agent user'"'"'s reach'; exit 1
+          fi
+          # Unreadable processes are expected; only a match counts.
+          sudo -u oc-agent bash -c 'cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null || true' > "$RUNNER_TEMP/agent-proc-view"
+          if grep -caF -- "$KEY" "$RUNNER_TEMP/agent-proc-view" | grep -qvx 0; then
+            echo '::error::The agent user can read the key from another process'; exit 1
+          fi
+          rm -f "$RUNNER_TEMP/agent-proc-view"

@@ -89,7 +89,7 @@ jobs:
             gh api --method POST "repos/$REPOSITORY/issues/$ISSUE/comments" -f body="$status_body" >/dev/null
           fi
 
-  repair:
+  repair_codex:
     needs: intake
     if: needs.intake.outputs.run == 'go'
     runs-on: ubuntu-latest
@@ -98,7 +98,7 @@ jobs:
       contents: read
       issues: read
     outputs:
-      candidate: ${{ steps.agent.outputs.final-message || steps.agent_oc.outputs.final-message }}
+      candidate: ${{ steps.agent.outputs.final-message }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,16 +132,65 @@ jobs:
           safety-strategy: drop-sudo
           allow-bots: true
           codex-args: '["--output-schema", ".github/codex/public-issue.schema.json"]'
+      # Codex stays last: only structured output crosses into a fresh runner.
+
+  # Codex removes sudo and runs its work as the runner user, so no secret may follow it in the same job.
+  # When it produced nothing (quota exceeded, a crash), the same prompt goes to OpenCode on a fresh runner.
+  # The job always starts, because a skipped job would skip everything that depends on it.
+  repair_opencode:
+    needs: [intake, repair_codex]
+    if: needs.intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      candidate: ${{ steps.agent_oc.outputs.final-message }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.repair_codex.outputs.candidate == ''
+        with:
+          ref: ${{ needs.intake.outputs.base }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: needs.repair_codex.outputs.candidate == ''
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        if: needs.repair_codex.outputs.candidate == ''
+        with:
+          cache-disabled: true
+      - name: Store the issue as untrusted data
+        if: needs.repair_codex.outputs.candidate == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ inputs.issue_number }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh issue view "$ISSUE" --repo "$REPOSITORY" --json number,author,title,body --jq '{issue:(.number|tostring),author:.author.login,title,body}' > .agent-issue.json
       - name: Fall back to OpenCode if Codex failed (quota etc.)
+        if: needs.repair_codex.outputs.candidate == ''
         id: agent_oc
-        if: steps.agent.outcome == 'failure'
         uses: ./.github/actions/opencode-fallback
         with:
           api-key: ${{ secrets.OPENCODE_API_KEY }}
           prompt-file: .github/codex/public-issue.md
           schema-file: .github/codex/public-issue.schema.json
           read-only: 'false'
-      # Codex stays last: only structured output crosses into a fresh runner.
+
+  repair:
+    needs: [intake, repair_codex, repair_opencode]
+    if: ${{ !cancelled() && needs.intake.outputs.run == 'go' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      candidate: ${{ needs.repair_codex.outputs.candidate || needs.repair_opencode.outputs.candidate }}
+    steps:
+      - name: Require an answer from one of the agents
+        env:
+          ANSWER: ${{ needs.repair_codex.outputs.candidate || needs.repair_opencode.outputs.candidate }}
+        run: test -n "$ANSWER" || { echo '::error::Neither Codex nor OpenCode produced an answer'; exit 1; }
 
   validate:
     needs: [intake, repair]
