@@ -1,0 +1,234 @@
+name: Graph probe (temporary)
+on:
+  pull_request:
+    paths: [.github/workflows/graph-probe.yml]
+permissions: {}
+jobs:
+  a_intake:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - id: g
+        run: echo "run=go" >> "$GITHUB_OUTPUT"
+  a_repair_codex:
+    needs: a_intake
+    if: needs.a_intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.agent.outputs.final-message }}
+    steps:
+      - id: agent
+        continue-on-error: true
+        run: |
+          echo 'final-message={"safe":true}' >> "$GITHUB_OUTPUT"
+  a_repair_opencode:
+    needs: [a_intake, a_repair_codex]
+    if: needs.a_intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.agent_oc.outputs.final-message }}
+    steps:
+      - id: agent_oc
+        if: needs.a_repair_codex.outputs.candidate == ''
+        run: |
+          echo 'final-message={"safe":true}' >> "$GITHUB_OUTPUT"
+  a_repair:
+    needs: [a_intake, a_repair_codex, a_repair_opencode]
+    if: ${{ !cancelled() && needs.a_intake.outputs.run == 'go' }}
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ needs.a_repair_codex.outputs.candidate || needs.a_repair_opencode.outputs.candidate }}
+    steps:
+      - env:
+          ANSWER: ${{ needs.a_repair_codex.outputs.candidate || needs.a_repair_opencode.outputs.candidate }}
+        run: test -n "$ANSWER"
+  a_validate:
+    needs: [a_intake, a_repair]
+    if: fromJSON(needs.a_repair.outputs.candidate).safe == true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo validated
+  a_publish:
+    needs: [a_intake, a_repair, a_validate]
+    if: needs.a_validate.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo published
+  a_failed:
+    needs: [a_intake, a_repair, a_validate, a_publish]
+    if: always() && needs.a_intake.outputs.run == 'go' && (needs.a_repair.result == 'failure' || needs.a_validate.result == 'failure' || needs.a_publish.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo reported
+  b_intake:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - id: g
+        run: echo "run=go" >> "$GITHUB_OUTPUT"
+  b_repair_codex:
+    needs: b_intake
+    if: needs.b_intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.agent.outputs.final-message }}
+    steps:
+      - id: agent
+        continue-on-error: true
+        run: |
+          exit 1
+  b_repair_opencode:
+    needs: [b_intake, b_repair_codex]
+    if: needs.b_intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.agent_oc.outputs.final-message }}
+    steps:
+      - id: agent_oc
+        if: needs.b_repair_codex.outputs.candidate == ''
+        run: |
+          echo 'final-message={"safe":true}' >> "$GITHUB_OUTPUT"
+  b_repair:
+    needs: [b_intake, b_repair_codex, b_repair_opencode]
+    if: ${{ !cancelled() && needs.b_intake.outputs.run == 'go' }}
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ needs.b_repair_codex.outputs.candidate || needs.b_repair_opencode.outputs.candidate }}
+    steps:
+      - env:
+          ANSWER: ${{ needs.b_repair_codex.outputs.candidate || needs.b_repair_opencode.outputs.candidate }}
+        run: test -n "$ANSWER"
+  b_validate:
+    needs: [b_intake, b_repair]
+    if: fromJSON(needs.b_repair.outputs.candidate).safe == true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo validated
+  b_publish:
+    needs: [b_intake, b_repair, b_validate]
+    if: needs.b_validate.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo published
+  b_failed:
+    needs: [b_intake, b_repair, b_validate, b_publish]
+    if: always() && needs.b_intake.outputs.run == 'go' && (needs.b_repair.result == 'failure' || needs.b_validate.result == 'failure' || needs.b_publish.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo reported
+  c_intake:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - id: g
+        run: echo "run=go" >> "$GITHUB_OUTPUT"
+  c_repair_codex:
+    needs: c_intake
+    if: needs.c_intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.agent.outputs.final-message }}
+    steps:
+      - id: agent
+        continue-on-error: true
+        run: |
+          exit 1
+  c_repair_opencode:
+    needs: [c_intake, c_repair_codex]
+    if: needs.c_intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.agent_oc.outputs.final-message }}
+    steps:
+      - id: agent_oc
+        if: needs.c_repair_codex.outputs.candidate == ''
+        run: |
+          exit 1
+  c_repair:
+    needs: [c_intake, c_repair_codex, c_repair_opencode]
+    if: ${{ !cancelled() && needs.c_intake.outputs.run == 'go' }}
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ needs.c_repair_codex.outputs.candidate || needs.c_repair_opencode.outputs.candidate }}
+    steps:
+      - env:
+          ANSWER: ${{ needs.c_repair_codex.outputs.candidate || needs.c_repair_opencode.outputs.candidate }}
+        run: test -n "$ANSWER"
+  c_validate:
+    needs: [c_intake, c_repair]
+    if: fromJSON(needs.c_repair.outputs.candidate).safe == true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo validated
+  c_publish:
+    needs: [c_intake, c_repair, c_validate]
+    if: needs.c_validate.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo published
+  c_failed:
+    needs: [c_intake, c_repair, c_validate, c_publish]
+    if: always() && needs.c_intake.outputs.run == 'go' && (needs.c_repair.result == 'failure' || needs.c_validate.result == 'failure' || needs.c_publish.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo reported
+  d_intake:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - id: g
+        run: echo "run=no" >> "$GITHUB_OUTPUT"
+  d_repair_codex:
+    needs: d_intake
+    if: needs.d_intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.agent.outputs.final-message }}
+    steps:
+      - id: agent
+        continue-on-error: true
+        run: |
+          exit 1
+  d_repair_opencode:
+    needs: [d_intake, d_repair_codex]
+    if: needs.d_intake.outputs.run == 'go'
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.agent_oc.outputs.final-message }}
+    steps:
+      - id: agent_oc
+        if: needs.d_repair_codex.outputs.candidate == ''
+        run: |
+          echo 'final-message=' >> "$GITHUB_OUTPUT"
+  d_repair:
+    needs: [d_intake, d_repair_codex, d_repair_opencode]
+    if: ${{ !cancelled() && needs.d_intake.outputs.run == 'go' }}
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ needs.d_repair_codex.outputs.candidate || needs.d_repair_opencode.outputs.candidate }}
+    steps:
+      - env:
+          ANSWER: ${{ needs.d_repair_codex.outputs.candidate || needs.d_repair_opencode.outputs.candidate }}
+        run: test -n "$ANSWER"
+  d_validate:
+    needs: [d_intake, d_repair]
+    if: fromJSON(needs.d_repair.outputs.candidate).safe == true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo validated
+  d_publish:
+    needs: [d_intake, d_repair, d_validate]
+    if: needs.d_validate.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo published
+  d_failed:
+    needs: [d_intake, d_repair, d_validate, d_publish]
+    if: always() && needs.d_intake.outputs.run == 'go' && (needs.d_repair.result == 'failure' || needs.d_validate.result == 'failure' || needs.d_publish.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo reported
