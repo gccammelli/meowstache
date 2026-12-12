@@ -1,5 +1,5 @@
 name: OpenCode fallback
-description: Run the same prompt and JSON schema through OpenCode when the Codex step failed (e.g. quota exceeded).
+description: Run a prompt and JSON schema through OpenCode with the API key out of the agent's reach. Use it in its own job, on a fresh runner.
 inputs:
   api-key:
     description: OpenCode Go API key
@@ -40,6 +40,9 @@ runs:
       run: |
         set -euo pipefail
         test -n "$OC_KEY" || { echo '::error::OPENCODE_API_KEY is not set, no fallback possible'; exit 1; }
+        # Needs a runner that still has sudo: never call this in a job after an agent ran (Codex removes sudo, and
+        # anything it left running as the runner user could read this step's secret).
+        sudo -n true 2>/dev/null || { echo '::error::This action needs a fresh runner with sudo; run it in its own job'; exit 1; }
         # The agent reads untrusted text and may run commands, so it must never be able to read the key.
         # A proxy owned by the runner user holds the key; the agent runs as another user, without sudo,
         # on a copy of the checkout, and reaches the model only through the proxy.
@@ -64,6 +67,7 @@ runs:
         agent() {
           # From a folder the agent user may enter: it cannot even stat the runner's checkout.
           (cd / && sudo -n -u oc-agent -H env -i HOME=/home/oc-agent PATH="/opt/opencode/bin:$PATH" JAVA_HOME="${JAVA_HOME:-}" \
+            ANDROID_HOME="${ANDROID_HOME:-}" ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-}" \
             LANG=C.UTF-8 OPENCODE_PERMISSION="$permission" "$@")
         }
 

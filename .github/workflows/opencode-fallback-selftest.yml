@@ -54,15 +54,17 @@ jobs:
           PY
           # The agent works on a copy: nothing it writes reaches the checkout.
           test ! -e selftest-wrote.txt
-          if [ "$READ_ONLY" = true ]; then
-            ! sudo test -e /opt/oc-agent/work/selftest-wrote.txt
-          else
-            sudo test -e /opt/oc-agent/work/selftest-wrote.txt
-          fi
+          wrote=no
+          if sudo test -e /opt/oc-agent/work/selftest-wrote.txt; then wrote=yes; fi
+          if [ "$READ_ONLY" = true ] && [ "$wrote" = yes ]; then echo '::error::The read-only run wrote to its copy'; exit 1; fi
+          if [ "$READ_ONLY" != true ] && [ "$wrote" = no ]; then echo '::error::The writable run wrote nothing'; exit 1; fi
           # Nothing the sandbox user owns or can read holds the key.
           if sudo grep -rqsF -- "$KEY" /home/oc-agent /opt/oc-agent /tmp /opt/opencode; then
             echo '::error::A copy of the key is within the agent user'"'"'s reach'; exit 1
           fi
-          if sudo -u oc-agent bash -c 'cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null' | grep -qaF -- "$KEY"; then
+          # Unreadable processes are expected; only a match counts.
+          sudo -u oc-agent bash -c 'cat /proc/[0-9]*/environ /proc/[0-9]*/cmdline 2>/dev/null || true' > "$RUNNER_TEMP/agent-proc-view"
+          if grep -caF -- "$KEY" "$RUNNER_TEMP/agent-proc-view" | grep -qvx 0; then
             echo '::error::The agent user can read the key from another process'; exit 1
           fi
+          rm -f "$RUNNER_TEMP/agent-proc-view"

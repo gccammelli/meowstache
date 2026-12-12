@@ -34,13 +34,13 @@ jobs:
       - id: upstream
         run: python3 tools/upstream-lr4.py --check
 
-  repair:
+  repair_codex:
     needs: detect
     if: needs.detect.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
-      candidate: ${{ steps.repair.outputs.final-message || steps.repair_oc.outputs.final-message }}
+      candidate: ${{ steps.repair.outputs.final-message }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -79,16 +79,70 @@ jobs:
           sandbox: workspace-write
           safety-strategy: drop-sudo
           codex-args: '["--output-schema", ".github/codex/patch.schema.json"]'
+      # Codex is the final step; its structured patch crosses into a fresh runner.
+
+  # Codex removes sudo and runs its work as the runner user, so no secret may follow it in the same job.
+  # When it produced nothing (quota exceeded, a crash), the same prompt goes to OpenCode on a fresh runner.
+  # The job always starts, because a skipped job would skip everything that depends on it.
+  repair_opencode:
+    needs: [detect, repair_codex]
+    if: needs.detect.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      candidate: ${{ steps.repair_oc.outputs.final-message }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.repair_codex.outputs.candidate == ''
+        with:
+          ref: ${{ needs.detect.outputs.base }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        if: needs.repair_codex.outputs.candidate == ''
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        if: needs.repair_codex.outputs.candidate == ''
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+        if: needs.repair_codex.outputs.candidate == ''
+        with:
+          cache-disabled: true
+      - name: Prepare release evidence and beta version
+        if: needs.repair_codex.outputs.candidate == ''
+        env:
+          TAG: ${{ needs.detect.outputs.tag }}
+        run: |
+          python3 tools/upstream-lr4.py --update --tag "$TAG"
+          python3 tools/autonomous-android.py bump
+      - name: Warm dependencies and record baseline failures for the agent
+        if: needs.repair_codex.outputs.candidate == ''
+        continue-on-error: true
+        run: ./gradlew testDebugUnitTest > build-baseline.log 2>&1
       - name: Fall back to OpenCode if Codex failed (quota etc.)
+        if: needs.repair_codex.outputs.candidate == ''
         id: repair_oc
-        if: steps.repair.outcome == 'failure'
         uses: ./.github/actions/opencode-fallback
         with:
           api-key: ${{ secrets.OPENCODE_API_KEY }}
           prompt-file: .github/codex/upstream-android.md
           schema-file: .github/codex/patch.schema.json
           read-only: 'false'
-      # Codex is the final step; its structured patch crosses into a fresh runner.
+
+  repair:
+    needs: [detect, repair_codex, repair_opencode]
+    if: ${{ !cancelled() && needs.detect.outputs.changed == 'true' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      candidate: ${{ needs.repair_codex.outputs.candidate || needs.repair_opencode.outputs.candidate }}
+    steps:
+      - name: Require an answer from one of the agents
+        env:
+          ANSWER: ${{ needs.repair_codex.outputs.candidate || needs.repair_opencode.outputs.candidate }}
+        run: test -n "$ANSWER" || { echo '::error::Neither Codex nor OpenCode produced an answer'; exit 1; }
 
   validate:
     needs: [detect, repair]
@@ -146,13 +200,13 @@ jobs:
             app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 
-  review:
+  review_codex:
     needs: [detect, repair, validate]
     if: needs.validate.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      verdict: ${{ steps.review.outputs.final-message || steps.review_oc.outputs.final-message }}
+      verdict: ${{ steps.review.outputs.final-message }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -174,15 +228,54 @@ jobs:
           sandbox: read-only
           safety-strategy: drop-sudo
           codex-args: '["--output-schema", ".github/codex/review.schema.json"]'
+
+  # Codex removes sudo and runs its work as the runner user, so no secret may follow it in the same job.
+  # When it produced nothing (quota exceeded, a crash), the same prompt goes to OpenCode on a fresh runner.
+  # The job always starts, because a skipped job would skip everything that depends on it.
+  review_opencode:
+    needs: [detect, repair, validate, review_codex]
+    if: needs.validate.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      verdict: ${{ steps.review_oc.outputs.final-message }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.review_codex.outputs.verdict == ''
+        with:
+          ref: ${{ needs.detect.outputs.base }}
+          persist-credentials: false
+      - name: Receive the candidate as data
+        if: needs.review_codex.outputs.verdict == ''
+        env:
+          CANDIDATE: ${{ needs.repair.outputs.candidate }}
+        run: python3 -c 'import json,os,pathlib; pathlib.Path("candidate.diff").write_text(json.loads(os.environ["CANDIDATE"])["patch"])'
+      - name: Review what will actually land (drop corrupt hunks)
+        if: needs.review_codex.outputs.verdict == ''
+        run: python3 tools/autonomous-android.py sanitize candidate.diff
       - name: Fall back to OpenCode if Codex failed (quota etc.)
+        if: needs.review_codex.outputs.verdict == ''
         id: review_oc
-        if: steps.review.outcome == 'failure'
         uses: ./.github/actions/opencode-fallback
         with:
           api-key: ${{ secrets.OPENCODE_API_KEY }}
           prompt-file: .github/codex/upstream-review.md
           schema-file: .github/codex/review.schema.json
           read-only: 'true'
+
+
+  review:
+    needs: [detect, repair, validate, review_codex, review_opencode]
+    if: ${{ !cancelled() && needs.validate.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      verdict: ${{ needs.review_codex.outputs.verdict || needs.review_opencode.outputs.verdict }}
+    steps:
+      - name: Require an answer from one of the agents
+        env:
+          ANSWER: ${{ needs.review_codex.outputs.verdict || needs.review_opencode.outputs.verdict }}
+        run: test -n "$ANSWER" || { echo '::error::Neither Codex nor OpenCode produced an answer'; exit 1; }
 
   publish:
     needs: [detect, repair, validate, review]
