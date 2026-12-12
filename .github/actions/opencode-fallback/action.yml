@@ -93,7 +93,8 @@ runs:
           cat "$OC_SCHEMA"
         } | agent tee /home/oc-agent/oc-prompt.md >/dev/null
         agent timeout 40m bash -c 'cd "$1" && exec opencode run -m "$2" "$(cat /home/oc-agent/oc-prompt.md)"' _ "$work" "$OC_MODEL" \
-          > "$RUNNER_TEMP/oc-out.txt"
+          > "$RUNNER_TEMP/oc-out.txt" 2> "$RUNNER_TEMP/oc-err.txt" || { tail -n 40 "$RUNNER_TEMP/oc-err.txt"; echo '::error::OpenCode exited with an error'; exit 1; }
+        tail -n 15 "$RUNNER_TEMP/oc-err.txt" | sed 's/\x1b\[[0-9;]*m//g'
         python3 -I - "$OC_SCHEMA" "$RUNNER_TEMP/oc-out.txt" <<'PY'
         import json, os, re, sys, uuid
         schema = json.load(open(sys.argv[1]))
@@ -111,6 +112,8 @@ runs:
                 obj = cand
                 break
         if obj is None:
+            # Shown for diagnosis; it is the agent's own text and cannot contain the key.
+            print("Last output of the agent:\n" + text[-3000:])
             sys.exit("::error::OpenCode did not return JSON matching the schema")
         for k in schema["required"]:
             want = schema["properties"][k]["type"]
