@@ -22,7 +22,12 @@ runs:
   steps:
     - name: Install OpenCode (no secrets in this step)
       shell: bash
-      run: npm install -g opencode-ai@1.19.6
+      run: |
+        set -euo pipefail
+        # Outside the runner's home, so the unprivileged agent user can execute it.
+        sudo install -d -o "$(id -un)" /opt/opencode
+        npm install -g --prefix /opt/opencode opencode-ai@1.19.6
+        chmod -R a+rX /opt/opencode
     - name: Run OpenCode
       id: run
       shell: bash
@@ -35,21 +40,59 @@ runs:
       run: |
         set -euo pipefail
         test -n "$OC_KEY" || { echo '::error::OPENCODE_API_KEY is not set, no fallback possible'; exit 1; }
-        mkdir -p "$HOME/.local/share/opencode"
-        python3 -I -c 'import json,os; json.dump({"opencode-go":{"type":"api","key":os.environ["OC_KEY"]}}, open(os.path.expanduser("~/.local/share/opencode/auth.json"),"w"))'
-        chmod 600 "$HOME/.local/share/opencode/auth.json"
+        # The agent reads untrusted text and may run commands, so it must never be able to read the key.
+        # A proxy owned by the runner user holds the key; the agent runs as another user, without sudo,
+        # on a copy of the checkout, and reaches the model only through the proxy.
+        python3 -I "$GITHUB_ACTION_PATH/key_proxy.py" <<<"$OC_KEY" > "$RUNNER_TEMP/oc-port" &
+        proxy=$!
         unset OC_KEY
+        trap 'kill "$proxy" 2>/dev/null || true; sudo pkill -KILL -u oc-agent 2>/dev/null || true' EXIT
+        for _ in $(seq 50); do [ -s "$RUNNER_TEMP/oc-port" ] && break; sleep 0.2; done
+        port=$(cat "$RUNNER_TEMP/oc-port")
+        [[ "$port" =~ ^[0-9]+$ ]] || { echo '::error::The key proxy did not start'; exit 1; }
+
+        id oc-agent >/dev/null 2>&1 || sudo useradd --create-home --shell /bin/bash oc-agent
         if [ "$OC_READONLY" = true ]; then
-          export OPENCODE_PERMISSION='{"edit":"deny","bash":"deny","webfetch":"deny"}'
+          permission='{"edit":"deny","bash":"deny","webfetch":"deny"}'
         else
-          export OPENCODE_PERMISSION='{"edit":"allow","bash":"allow","webfetch":"deny"}'
+          permission='{"edit":"allow","bash":"allow","webfetch":"deny"}'
         fi
+        agent() {
+          sudo -n -u oc-agent -H env -i HOME=/home/oc-agent PATH="/opt/opencode/bin:$PATH" JAVA_HOME="${JAVA_HOME:-}" \
+            LANG=C.UTF-8 OPENCODE_PERMISSION="$permission" "$@"
+        }
+
+        # Prove the isolation before any untrusted text is read; refuse to run without it.
+        if agent sudo -n true 2>/dev/null; then echo '::error::The agent user has sudo'; exit 1; fi
+        for pid in "$proxy" "$$"; do
+          if agent cat "/proc/$pid/environ" >/dev/null 2>&1; then echo '::error::The agent user can read the key holder'; exit 1; fi
+        done
+        if agent test -w /var/run/docker.sock; then echo '::error::The agent user can reach Docker'; exit 1; fi
+        code=$(agent curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer held-by-proxy' "http://127.0.0.1:$port/v1/models")
+        [ "$code" = 200 ] || { echo "::error::The key proxy answered $code: the OpenCode key is missing, wrong or out of credit"; exit 1; }
+
+        work=/home/oc-agent/work
+        sudo rm -rf "$work"
+        sudo cp -a "$GITHUB_WORKSPACE" "$work"
+        if sudo grep -qi 'extraheader' "$work/.git/config"; then echo '::error::The checkout holds credentials'; exit 1; fi
+        if [ "$OC_READONLY" = true ]; then
+          # Enforced by the filesystem, not only by the agent's own permission settings.
+          sudo chown -R root:root "$work"
+          sudo chmod -R a+rX,go-w "$work"
+        else
+          sudo chown -R oc-agent: "$work"
+        fi
+        agent git config --global --add safe.directory "$work"
+        agent mkdir -p /home/oc-agent/.config/opencode
+        printf '{"provider":{"opencode-go":{"options":{"baseURL":"http://127.0.0.1:%s/v1","apiKey":"held-by-proxy"}}}}\n' "$port" \
+          | agent tee /home/oc-agent/.config/opencode/opencode.json >/dev/null
         {
           cat "$OC_PROMPT"
           printf '\n\nYour final message must be ONLY one JSON object (no markdown fences, no other text) matching this JSON schema:\n'
           cat "$OC_SCHEMA"
-        } > "$RUNNER_TEMP/oc-prompt.md"
-        opencode run -m "$OC_MODEL" "$(cat "$RUNNER_TEMP/oc-prompt.md")" > "$RUNNER_TEMP/oc-out.txt"
+        } | agent tee /home/oc-agent/oc-prompt.md >/dev/null
+        agent timeout 40m bash -c 'cd "$1" && exec opencode run -m "$2" "$(cat /home/oc-agent/oc-prompt.md)"' _ "$work" "$OC_MODEL" \
+          > "$RUNNER_TEMP/oc-out.txt"
         python3 -I - "$OC_SCHEMA" "$RUNNER_TEMP/oc-out.txt" <<'PY'
         import json, os, re, sys, uuid
         schema = json.load(open(sys.argv[1]))
