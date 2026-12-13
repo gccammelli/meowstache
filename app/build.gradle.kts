@@ -10,7 +10,9 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
-        applicationId = "io.github.gccammelli.meowstache" + if (providers.gradleProperty("meowstache.testbed").isPresent) ".testbed" else ""
+        // -Pmeowstache.idSuffix=.lr5beta: a beta that installs next to the released app instead of over it.
+        applicationId = "io.github.gccammelli.meowstache" + (providers.gradleProperty("meowstache.idSuffix").orNull
+            ?: if (providers.gradleProperty("meowstache.testbed").isPresent) ".testbed" else "")
         minSdk = 26
         targetSdk = 36
         versionCode = 23
