@@ -238,7 +238,7 @@ private fun ModeChoice(nav: NavHostController) {
             badge?.let { Text(it, color = W.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp)) }
             Text(body, color = W.Text2, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
-        option("Whisker cloud", "Default", "Sign in with your Litter-Robot account. Works with the Litter-Robot 4 as it comes from the factory.", false)
+        option("Whisker cloud", "Default", "Sign in with your Litter-Robot account. Works with the Litter-Robot 4 as it comes from the factory; Litter-Robot 5 support is a beta.", false)
         option("Local: Home Assistant", "No cloud", "For robots running the community ESPHome firmware: Meowstache reads them through your own " +
             "Home Assistant, on your network. Works with any model the firmware supports.", true)
         Text("About the ESPHome firmware", color = W.Accent, fontSize = 13.sp,

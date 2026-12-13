@@ -145,6 +145,7 @@ fun AccountScreen(nav: NavHostController) {
     var login by remember { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(false) }
     var diag by remember { mutableStateOf(false) }
+    var lr5Diag by remember { mutableStateOf(false) }
     var videos by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun toast(t: String) = ctx.toast(t)
@@ -182,6 +183,8 @@ fun AccountScreen(nav: NavHostController) {
                 }, icon = Icons.Filled.Backup, divider = true)
                 if (!Repo.demo) ListRow("Visit Videos", Repo.clipsFolder?.let { "Home Assistant media › $it" } ?: "A camera clip for each visit, from Home Assistant", { videos = true },
                     icon = Icons.Filled.Videocam, divider = true)
+                if (!Repo.localMode && !Repo.demo) ListRow("Litter-Robot 5 diagnostics", "Beta: save what the robot's API reports, to send with a bug report", { lr5Diag = true },
+                    icon = Icons.Filled.BugReport, divider = true)
                 if (Repo.localMode) ListRow("Home Assistant diagnostics", "Save what Meowstache sees, to send with a bug report", { diag = true },
                     icon = Icons.Filled.BugReport, divider = true)
                 ListRow("Restore history", "Merge a backup file into this phone", {
@@ -242,6 +245,20 @@ fun AccountScreen(nav: NavHostController) {
         }
     }
     if (videos) VideosDialog { videos = false }
+    if (lr5Diag) ConfirmDialog("Litter-Robot 5 diagnostics",
+        "Litter-Robot 5 support is a beta that hasn't been tried on a real robot. This saves a file with what the manufacturer's servers report " +
+            "about your Litter-Robot 5 (its state, settings and newest activity), how Meowstache understood it, and the requests the app made since it started.\n\n" +
+            "Serial numbers, account and pet ids, names, email, links, time zone and camera details are replaced before the file is written, " +
+            "so it can be posted publicly. It still contains visit times and weights: have a look before you share it.\n\n" +
+            "If something doesn't work, try it first, then save the file and send it (GitHub issue or meowstache.app@gmail.com).",
+        "Save file", {
+            val version = ctx.appVersion
+            Repo.launch {
+                runCatching { Repo.lr5Diagnostics(version) }.fold(
+                    { text -> ctx.saveFile("meowstache-lr5-diagnostics-${LocalDate.now()}.json", text) { e -> toast(if (e == null) "Diagnostics saved" else "Couldn't save: ${e.message}") } },
+                    { toast("Couldn't make the diagnostics: ${it.message}") })
+            }
+        }, { lr5Diag = false })
     if (diag) ConfirmDialog("Home Assistant diagnostics",
         "Saves a file with what Meowstache reads from Home Assistant about your robots: their entities, current values and the last day of history, " +
             "plus how the app understood them. It includes robot and cat names and weights, but not your token or Home Assistant's address. " +
@@ -348,7 +365,7 @@ fun FirmwareScreen(nav: NavHostController) = Screen({ BackTopBar("Firmware Updat
                         Text(r.name, color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text("Version: ${r.raw.s("espFirmware") ?: "—"}", color = W.Text, fontSize = 12.sp)
                     }
-                    Text(when { l == null -> if (r.serial in latest.value) "Couldn't check" else "Checking…"; "Update available" in l -> "Update available"; else -> "Up to date" },
+                    Text(when { r.isLr5 -> "Updates itself"; l == null -> if (r.serial in latest.value) "Couldn't check" else "Checking…"; "Update available" in l -> "Update available"; else -> "Up to date" },
                         color = if (l != null && "Update available" in l) W.Accent else W.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -370,7 +387,8 @@ fun FirmwareScreen(nav: NavHostController) = Screen({ BackTopBar("Firmware Updat
         }
     }
     details?.let { r ->
-        InfoDialog("Firmware Information", "Installed: ESP ${r.raw.s("espFirmware")} / PIC ${r.raw.s("picFirmwareVersion")} / TOF ${r.raw.s("laserBoardFirmwareVersion")}\n\nLatest: ${latest.value[r.serial] ?: "checking…"}") { details = null }
+        if (r.isLr5) InfoDialog("Firmware Information", "Installed: ${r.firmware}\n\nThe Litter-Robot 5 installs updates by itself; Meowstache can't check for a newer version.") { details = null }
+        else InfoDialog("Firmware Information", "Installed: ESP ${r.raw.s("espFirmware")} / PIC ${r.raw.s("picFirmwareVersion")} / TOF ${r.raw.s("laserBoardFirmwareVersion")}\n\nLatest: ${latest.value[r.serial] ?: "checking…"}") { details = null }
     }
 }
 

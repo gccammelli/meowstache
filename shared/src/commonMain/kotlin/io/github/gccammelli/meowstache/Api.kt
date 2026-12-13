@@ -7,11 +7,13 @@ import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
 import io.ktor.websocket.Frame
@@ -36,6 +38,8 @@ private const val COGNITO = "https://cognito-idp.us-east-1.amazonaws.com/"
 private const val CLIENT_ID = "4552ujeu3aic90nf8qn53levmn"
 const val LR4_ENDPOINT = "https://lr4.iothings.site/graphql"
 const val PET_ENDPOINT = "https://pet-profile.iothings.site/graphql/"
+/** The Litter-Robot 5's REST API (beta): same sign-in as the LR4's, no app key. */
+private const val LR5_ENDPOINT = "https://ub.prod.iothings.site"
 private const val V2_ENDPOINT = "https://v2.api.whisker.iothings.site"
 private const val V2_KEY = "p7ndMoj61npRZP5CVz9v4Uj0bG769xy6758QRBPb"
 
@@ -89,7 +93,7 @@ class Api(private val prefs: KeyValue, private val secrets: SecretStore, private
         secrets.set("refresh", auth["RefreshToken"]!!.str()!!)
     }
 
-    fun logout() { prefs.clear(); secrets.clear() }
+    fun logout() { prefs.clear(); secrets.clear(); Lr5Log.clear() }
 
     private fun secret(key: String): String? = secrets.get(key)
 
@@ -163,6 +167,36 @@ class Api(private val prefs: KeyValue, private val secrets: SecretStore, private
         })
         if (code !in 200..299) throw ApiException("HTTP $code")
         return json.parseToJsonElement(text).jsonObject["user"]?.jsonObject ?: JsonObject(emptyMap())
+    }
+
+    /**
+     * One call to the Litter-Robot 5 API (beta): [path] under the API's root, e.g. "/robots". Every call, answer and
+     * failure goes to [Lr5Log], which is what the Litter-Robot 5 diagnostics file is made from.
+     */
+    suspend fun lr5(method: String, path: String, body: JsonObject? = null): JsonElement {
+        val token = idToken()
+        guard.take()
+        var status: Int? = null; var parsed: JsonElement? = null; var note: String? = null
+        try {
+            val (code, text) = call(http.request(LR5_ENDPOINT + path) {
+                this.method = HttpMethod.parse(method)
+                header("Authorization", "Bearer $token")
+                if (body != null) { contentType(ContentType.Application.Json); setBody(body.toString()) }
+            })
+            status = code
+            parsed = runCatching { json.parseToJsonElement(text) }.getOrNull()
+            // An answer that isn't JSON (an error page, say) can't be redacted field by field, so its text is never kept.
+            if (parsed == null && text.isNotBlank()) note = "the answer wasn't JSON (${text.length} characters)"
+            if (code !in 200..299) throw ApiException("HTTP $code: ${text.take(200)}")
+            // Only an empty answer is "nothing": one that can't be read must not pass for an account with no robots.
+            if (parsed == null && text.isNotBlank()) throw ApiException("HTTP $code: the answer wasn't JSON")
+            return parsed ?: JsonNull
+        } catch (e: Exception) {
+            if (status == null) note = e::class.simpleName // the kind of failure; its message may name things that are personal
+            throw e
+        } finally {
+            Lr5Log.add(Lr5Entry(nowMs(), method, path, body, status, parsed, note))
+        }
     }
 
     suspend fun bytes(url: String): ByteArray {

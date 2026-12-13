@@ -146,7 +146,8 @@ fun actLabel(a: Act): String? = when (a.value) {
     "catDetectStuckLaser" -> "Cat sensor fault"
     "powerTypeDC" -> "Battery backup"
     "globeMotorFaultStatusFaultOvertorqueSlope" -> "Globe motor fault"
-    else -> null // internal rows (dump, odometer, drawer %, …) the official app doesn't list
+    // Litter-Robot 5 (beta) rows with no LR4 counterpart are listed under their own name, so testers see what the robot reports.
+    else -> if (a.value.startsWith("lr5:")) lr5ActLabel(a.value) else null // internal LR4 rows (dump, odometer, drawer %, …) the official app doesn't list
 }
 
 /**

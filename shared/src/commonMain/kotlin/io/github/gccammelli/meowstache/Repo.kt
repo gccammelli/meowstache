@@ -291,6 +291,8 @@ object Repo {
             messages.value = emptyList(); local.value = LocalData()
         }
         prefs.putString("owner", uid)
+        prefs.putString("lr5Next", null); prefs.putBoolean("lr5Seen", false); prefs.putInt("lr5Empty", 0)
+        Lr5Log.clear() // the calls on record are the previous sign-in's
         state.value = AppState(overrides = local.value.overrides)
         loadCache()
     }
@@ -453,20 +455,26 @@ object Repo {
             if (prefs.getString("owner") == null) prefs.putString("owner", uid)
             coroutineScope {
                 val user = async { runCatching { api.user() }.getOrNull() }
-                val robots = async {
-                    api.gql(LR4_ENDPOINT, "query GetLR4(\$userId: String!) { getLitterRobot4ByUser(userId: \$userId) $LR4_MODEL }",
-                        mapOf("userId" to uid)).a("getLitterRobot4ByUser").map(::Robot).filter { it.serial.isNotEmpty() }
-                }
+                val lr4 = async { runCatching { lr4Robots(uid) } }
+                // Capped at 15 s, so an account with only a Litter-Robot 4 never waits long on the LR5 side to see its robots.
+                val lr5 = async { if (lr5Due()) runCatching { withTimeout(15_000) { lr5Robots() } } else null }
                 val pets = async {
                     api.gql(PET_ENDPOINT, "query GetPetsByUser(\$userId: String!) { getPetsByUser(userId: \$userId) $PET_MODEL }",
                         mapOf("userId" to uid)).a("getPetsByUser").map(::Pet)
                 }
                 val u = user.await()
-                val r = robots.await(); val p = pets.await()
+                val r4 = lr4.await(); val r5 = lr5.await(); val p = pets.await()
+                // An account with only a Litter-Robot 5 has nothing on the LR4 API, and it may even refuse: what counts is that one of the two gave robots.
+                r5?.let(::noteLr5)
+                if (r4.isFailure && r5?.getOrNull().isNullOrEmpty()) throw r4.exceptionOrNull()!!
+                // Carrying on without the LR4 side: say so in the diagnostics, since nothing on screen will.
+                r4.exceptionOrNull()?.let { Lr5Log.add(Lr5Entry(nowMs(), "-", "Litter-Robot 4 robots", null, null, null, "failed while the Litter-Robot 5 side answered: ${it::class.simpleName}")) }
                 state.update { s ->
                     s.copy(
                         firstName = u?.s("firstName") ?: s.firstName, lastName = u?.s("lastName") ?: s.lastName,
-                        robots = r, pets = p,
+                        // A side that failed this time keeps the robots it had, instead of making them vanish from the screen.
+                        robots = (r4.getOrNull() ?: s.robots.filterNot { it.isLr5 }) + (r5?.getOrNull() ?: s.robots.filter { it.isLr5 }),
+                        pets = p,
                         weights = p.associate { pet -> pet.id to merge(s.weights[pet.id], pet.embeddedWeights) },
                         loading = false, updatedAt = nowMs(),
                     )
@@ -477,6 +485,63 @@ object Repo {
             state.update { it.copy(loading = false, historyLoading = false, error = e.message ?: e.toString()) }
             if (e is AuthException && !api.isLoggedIn) throw e
         }
+    }
+
+    private suspend fun lr4Robots(uid: String): List<Robot> =
+        api.gql(LR4_ENDPOINT, "query GetLR4(\$userId: String!) { getLitterRobot4ByUser(userId: \$userId) $LR4_MODEL }",
+            mapOf("userId" to uid)).a("getLitterRobot4ByUser").map(::Robot).filter { it.serial.isNotEmpty() }
+
+    // ---------- Litter-Robot 5 (beta, see Lr5.kt) ----------
+
+    private suspend fun lr5Robots(): List<Robot> = lr5List(api.lr5("GET", "/robots")).map { Robot(lr5RobotJson(it)) }.filter { it.serial.isNotEmpty() }
+
+    /**
+     * Whether this refresh asks the LR5 API for robots. An account that had none (most have a Litter-Robot 4) is asked
+     * again only every 6 hours (30 minutes after a call that failed), so the beta doesn't add a request to every
+     * refresh for everyone; signing in or running the diagnostics asks right away.
+     */
+    private fun lr5Due() = prefs.getBoolean("lr5Seen", false) || nowMs() >= (prefs.getString("lr5Next")?.toLongOrNull() ?: 0L)
+
+    /**
+     * Remembers whether the account has a Litter-Robot 5 (kept across restarts: the background check starts with no
+     * robots loaded). One empty answer doesn't unlearn a robot seen before, in case the servers hiccup: it takes
+     * three in a row. A failed call says nothing about the robots either way; an account not known to have one
+     * then waits 30 minutes, so a struggling server isn't asked again on every refresh.
+     */
+    private fun noteLr5(answer: Result<List<Robot>>) {
+        answer.getOrNull()?.let { found ->
+            val empties = if (found.isEmpty()) prefs.getInt("lr5Empty", 0) + 1 else 0
+            prefs.putInt("lr5Empty", empties)
+            if (found.isNotEmpty()) prefs.putBoolean("lr5Seen", true) else if (empties >= 3) prefs.putBoolean("lr5Seen", false)
+        }
+        val wait = if (answer.isSuccess) 6 * 3_600_000L else 30 * 60_000L
+        prefs.putString("lr5Next", if (prefs.getBoolean("lr5Seen", false)) null else (nowMs() + wait).toString())
+    }
+
+    /**
+     * The Litter-Robot 5 diagnostics file (Account): asks the API afresh for the robots, each one's own record and
+     * its newest activity, and adds this session's calls. Everything personal is replaced first (see [Redactor]).
+     */
+    suspend fun lr5Diagnostics(appVersion: String): String {
+        if (demo || localMode) throw ApiException("Sign in with your Litter-Robot account first")
+        val uid = api.userId ?: throw AuthException("Not logged in")
+        val lr4 = runCatching { lr4Robots(uid).size }
+        val listing = runCatching { api.lr5("GET", "/robots") }
+        val probes = lr5List(listing.getOrNull()).map { raw ->
+            val serial = raw.s("serial")?.takeIf { it.isNotEmpty() }
+            Lr5Probe(raw, serial?.let { runCatching { api.lr5("GET", "/robots/$it") } },
+                serial?.let { runCatching { api.lr5("GET", "/robots/$it/activities?limit=50") } })
+        }
+        prefs.putString("lr5Next", null)
+        val st = state.value
+        val known = buildMap {
+            (st.robots.map { it.serial } + probes.mapNotNull { it.listed.s("serial") }).forEach { put(it, "serial") }
+            put(uid, "id"); st.pets.forEach { put(it.id, "id") }
+            put(api.email, "email")
+            (st.robots.mapNotNull { it.raw.s("name") } + probes.mapNotNull { it.listed.s("name") } + st.pets.map { it.name } + listOf(st.firstName, st.lastName))
+                .forEach { put(it, "name") }
+        }
+        return lr5Report(appVersion, nowMs(), known, lr4, listing, probes, st.pets.size, Lr5Log.snapshot())
     }
 
     /** Home Assistant keeps ~10 days of history by default, so fetch from a day before the newest cached row (or a year back). */
@@ -542,6 +607,10 @@ object Repo {
      * from setup (first run) or from the newest cached row (later runs).
      */
     private suspend fun fetchActivity(robot: Robot, newest: Long?): List<Act> {
+        // Litter-Robot 5 (beta): newest first, a page at a time, back to what the phone already has.
+        if (robot.isLr5) return lr5Acts(lr5Pages(newest?.minus(86_400_000L)) { limit, offset ->
+            lr5List(api.lr5("GET", "/robots/${robot.serial}/activities?limit=$limit" + if (offset > 0) "&offset=$offset" else ""))
+        })
         val now = nowMs()
         var from = newest?.minus(86_400_000L) ?: robot.setup ?: (now - 3L * 365 * 86_400_000L)
         val out = mutableListOf<Act>()
@@ -574,6 +643,16 @@ object Repo {
             return@runCatching refresh(full = false)
         }
         if (demo) demoOnly()
+        if (robot.isLr5) {
+            val call = lr5Call(command, value)
+            if (call == null) {
+                Lr5Log.add(Lr5Entry(nowMs(), "-", "command $command", null, null, null, "no Litter-Robot 5 request known for this command"))
+                throw ApiException("Not available for the Litter-Robot 5 yet")
+            }
+            api.lr5(call.method, "/robots/${robot.serial}${call.path}", call.body)
+            kotlinx.coroutines.delay(1500)
+            return@runCatching refresh(full = false)
+        }
         val data = api.gql(LR4_ENDPOINT, """
             mutation sendCommand(${'$'}serial: String!, ${'$'}command: String!, ${'$'}value: String, ${'$'}commandSource: String) {
                 sendLitterRobot4Command(input: { serial: ${'$'}serial, command: ${'$'}command, value: ${'$'}value, commandSource: ${'$'}commandSource })
@@ -587,6 +666,10 @@ object Repo {
     suspend fun rename(robot: Robot, name: String): Result<Unit> = runCatching {
         if (localMode) return local { ha().renameRobot(robot, name) }
         if (demo) demoOnly()
+        if (robot.isLr5) {
+            api.lr5("PATCH", "/robots/${robot.serial}", kotlinx.serialization.json.buildJsonObject { put("name", kotlinx.serialization.json.JsonPrimitive(name)) })
+            return@runCatching refresh(full = false)
+        }
         api.gql(LR4_ENDPOINT, "mutation rename(\$serial: String!, \$name: String) { updateLitterRobot4(input: { serial: \$serial, name: \$name }) { name } }",
             mapOf("serial" to robot.serial, "name" to name))
         refresh(full = false)
@@ -596,6 +679,7 @@ object Repo {
     suspend fun toggleHopper(robot: Robot, removed: Boolean): Result<Unit> = runCatching {
         if (localMode) return command(robot, if (removed) "hopperOff" else "hopperOn")
         if (demo) demoOnly()
+        if (robot.isLr5) throw ApiException("The LitterHopper can't be switched from Meowstache on a Litter-Robot 5 yet")
         val r = api.gql(LR4_ENDPOINT, "mutation ToggleHopper(\$serial: String!, \$isRemoved: Boolean!) { toggleHopper(serial: \$serial, isRemoved: \$isRemoved) { success } }",
             mapOf("serial" to robot.serial, "isRemoved" to removed))
         if (r.o("toggleHopper")?.b("success") != true) throw ApiException("Hopper not changed")
@@ -606,6 +690,7 @@ object Repo {
     suspend fun triggerFirmwareUpdate(robot: Robot): Result<Boolean> = runCatching {
         if (localMode) throw ApiException("Update the ESPHome firmware from Home Assistant or the ESPHome dashboard")
         if (demo) demoOnly()
+        if (robot.isLr5) throw ApiException("The Litter-Robot 5 installs its updates by itself")
         api.gql(LR4_ENDPOINT, "mutation updateFirmware(\$serial: String!) { litterRobot4TriggerFirmwareUpdate(input: {serial: \$serial}) { isUpdateTriggered } }",
             mapOf("serial" to robot.serial)).o("litterRobot4TriggerFirmwareUpdate")?.b("isUpdateTriggered") == true
     }
@@ -613,6 +698,8 @@ object Repo {
     suspend fun latestFirmware(robot: Robot): String? = runCatching {
         if (localMode) return@runCatching "ESPHome firmware ${robot.raw.s("haFirmware") ?: ""}\nUpdates via Home Assistant / ESPHome"
         if (demo) return@runCatching "ESP 1.1.84 / PIC 10500.3072.2.93 / TOF 5.0.2.1\nUp to date"
+        // The LR5 API has no "is there a newer version" answer: say what's installed, never "up to date".
+        if (robot.isLr5) return@runCatching "${robot.firmware}\nThe Litter-Robot 5 installs updates by itself"
         val f = api.gql(LR4_ENDPOINT, """query getFirmwareDetails(${'$'}serial: String!) { litterRobot4CompareFirmwareVersion(serial: ${'$'}serial) {
             isEspFirmwareUpdateNeeded isPicFirmwareUpdateNeeded isLaserboardFirmwareUpdateNeeded
             latestFirmware { espFirmwareVersion picFirmwareVersion laserBoardFirmwareVersion } } }""",

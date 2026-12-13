@@ -411,9 +411,9 @@ private fun ControlsTab(r: Robot) {
             else -> SleepDialog(r) { sleep = false }
         }
     }
-    val robotFilter = r.has("button.replace_filter")
+    val robotFilter = r.has("button.replace_filter") || r.isLr5
     if (filter) ConfirmDialog("Replace Filter", "Mark the carbon filter as replaced today? A new filter every 3 months is recommended. " +
-        if (robotFilter) "This also starts the robot's own filter replacement mode (the firmware's Replace Filter)." else "This is tracked on this phone; the robot's own filter reminder isn't reachable through the public API.", "Replaced",
+        if (r.isLr5) "This also resets the Litter-Robot 5's own filter counter." else if (robotFilter) "This also starts the robot's own filter replacement mode (the firmware's Replace Filter)." else "This is tracked on this phone; the robot's own filter reminder isn't reachable through the public API.", "Replaced",
         { Repo.updateLocal { it.copy(filterAt = it.filterAt + (r.serial to nowMs())) }; if (robotFilter) run("replaceFilter") }, { filter = false })
 }
 
