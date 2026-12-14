@@ -176,13 +176,14 @@ fun attributeWeights(known: Map<String, List<Reading>>, acts: List<Act>): Map<St
 
 // ---------- Pet alerts ----------
 
-/** The old single target weight. Only read from saved settings, then turned into a [WeightRange] by [migrated]. */
+/** The old single target weight. Only read from saved settings, then turned into a [WeightRange] by [migrateRanges]. */
 @Serializable
 data class Target(val lbs: Double, val setAt: Long)
 
 /**
- * A pet's healthy weight range, in lbs like every weight in the app. Alerts fire when the daily
- * average leaves it (below or above) and when it comes back. [setAt] hides changes from before it was set.
+ * A pet's healthy weight range, in lbs like every weight in the app, set on the pet's profile ([LocalData.weightRanges]).
+ * With the pet's "out of range" alert on, alerts fire when the daily average leaves it (below or above) and when it
+ * comes back. [setAt] hides changes from before it was set.
  */
 @Serializable
 data class WeightRange(val minLbs: Double, val maxLbs: Double, val setAt: Long) {
@@ -202,8 +203,11 @@ data class AlertSettings(
     val noVisitDays: Double = 1.0,
     val tooManyEnabled: Boolean = false,
     val tooManyVisits: Int = 8,
+    /** Pet id → when its "notify when out of range" alert was turned on; the range itself is on the pet's profile. */
+    val rangeAlerts: Map<String, Long> = emptyMap(),
+    /** 1.2.1 kept the ranges here; [migrateRanges] moves them to [LocalData.weightRanges] and empties it. */
     val ranges: Map<String, WeightRange> = emptyMap(),
-    /** Settings saved before ranges existed; [migrated] empties it. */
+    /** Settings saved before ranges existed; [migrateRanges] empties it. */
     val targets: Map<String, Target> = emptyMap(),
     val patternsEnabled: Boolean = false,
     val recapEnabled: Boolean = false,
@@ -212,18 +216,24 @@ data class AlertSettings(
 ) {
     /** True when some rule that the background check evaluates is on; otherwise the check skips the refresh. */
     val anyCheckedRule: Boolean get() = listOf(
-        noVisitEnabled, tooManyEnabled, ranges.isNotEmpty(), targets.isNotEmpty(), patternsEnabled, recapEnabled,
+        noVisitEnabled, tooManyEnabled, rangeAlerts.isNotEmpty(), patternsEnabled, recapEnabled,
         robot.usage, robot.errors, robot.updates,
     ).any { it }
 }
 
 /**
- * Old single targets become a ±[WeightRange.SPREAD] range around them. The range counts from [now], so
- * weights from before the change don't fire a burst of "left the range" alerts. A range already set wins.
+ * Moves ranges out of the alert settings onto the pets' profiles, keeping their alerts on (they were set to alert):
+ * - 1.2.1's `ranges` move as they are, alerting from when they were set.
+ * - Older single targets become a ±[WeightRange.SPREAD] range around them that counts from [now], so weights from
+ *   before the change don't fire a burst of "left the range" alerts.
+ * A range already on the profile wins, and so does an alert already switched on.
  */
-fun AlertSettings.migrated(now: Long): AlertSettings =
-    if (targets.isEmpty()) this
-    else copy(ranges = targets.mapValues { WeightRange.around(it.value.lbs, now) } + ranges, targets = emptyMap())
+fun migrateRanges(a: AlertSettings, l: LocalData, now: Long): Pair<AlertSettings, LocalData> {
+    if (a.ranges.isEmpty() && a.targets.isEmpty()) return a to l
+    val moved = a.targets.mapValues { WeightRange.around(it.value.lbs, now) } + a.ranges
+    return a.copy(rangeAlerts = moved.mapValues { it.value.setAt } + a.rangeAlerts, ranges = emptyMap(), targets = emptyMap()) to
+        l.copy(weightRanges = moved + l.weightRanges)
+}
 
 /**
  * The official app's push topics, rebuilt on the phone from the robot state and activity log.
@@ -339,7 +349,8 @@ data class PetAlert(val key: String, val petId: String, val title: String, val b
  * Pure alert rules; the worker dedupes on [PetAlert.key] so each condition fires once.
  * - No visit for N days (once per gap).
  * - More than the threshold visits in the last 24 h (once per pet per day).
- * - A finished day's mean weight leaving the healthy range (below or above) or coming back (once per change and day).
+ * - With the pet's range alert on, a finished day's mean weight leaving its healthy range ([ranges], from the pet's
+ *   profile) below or above, or coming back (once per change and day).
  *   Daily means are used because single readings jitter by ±0.1 kg.
  */
 fun evaluateAlerts(
@@ -347,6 +358,7 @@ fun evaluateAlerts(
     pets: List<Pair<String, String>>,
     weights: Map<String, List<Reading>>,
     s: AlertSettings,
+    ranges: Map<String, WeightRange>,
     fmt: (Double) -> String,
     zone: ZoneId = ZoneId.systemDefault(),
 ): List<PetAlert> {
@@ -367,7 +379,9 @@ fun evaluateAlerts(
                     "$name used the Litter-Robot $n times in the last 24 hours (limit ${s.tooManyVisits}).")
             }
         }
-        val range = s.ranges[id] ?: continue
+        val alertsOn = s.rangeAlerts[id] ?: continue
+        val range = ranges[id] ?: continue
+        val from = maxOf(range.setAt, alertsOn)
         // Whole days only: today's mean of a reading or two would jitter, and a sent alert can't be taken back.
         val byDay = r.filter { it.ts.localDate(zone) < today }.groupBy { it.ts.localDate(zone) }.entries.sortedBy { it.key }.associate { it.key to it.value }
         val daily = byDay.mapValues { (_, v) -> v.sumOf { it.lbs } / v.size }
@@ -375,8 +389,8 @@ fun evaluateAlerts(
         val span = "${fmt(range.minLbs)}–${fmt(range.maxLbs)}"
         for (i in 1 until days.size) {
             val day = days[i]
-            // Only a day weighed after the range was set can fire, so saving (or migrating) never alerts on old readings.
-            if (byDay.getValue(day).none { it.ts >= range.setAt }) continue
+            // Only a day weighed after the range was set and its alert turned on can fire, so neither alerts on old readings.
+            if (byDay.getValue(day).none { it.ts >= from }) continue
             val cur = daily.getValue(day)
             val side = range.side(cur)
             if (side == range.side(daily.getValue(days[i - 1]))) continue

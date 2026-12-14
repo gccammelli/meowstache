@@ -6,7 +6,7 @@ import kotlinx.datetime.LocalTime
 /** Every alert rule: the original pet alerts plus the premium-style recap and pattern alerts. */
 fun allAlerts(st: AppState, s: AlertSettings, now: Long = nowMs()): List<PetAlert> {
     val fmt: (Double) -> String = { Repo.weight(it) }
-    val out = evaluateAlerts(now, st.pets.map { it.id to it.name }, st.history, s, fmt).toMutableList()
+    val out = evaluateAlerts(now, st.pets.map { it.id to it.name }, st.history, s, Repo.local.value.weightRanges, fmt).toMutableList()
     val today = LocalDate.now(); val y = today.minusDays(1)
     if (s.recapEnabled && LocalTime.now().hour >= s.recapHour && st.pets.isNotEmpty()) {
         val lines = st.pets.map { recapLine(it.name, dayStats(st.history[it.id].orEmpty(), st.durations(it.id), y), fmt) }

@@ -65,9 +65,9 @@ class HistoryTest {
         val now = t("2026-10-13T12:00:00")
         val s = AlertSettings(noVisitEnabled = true, noVisitDays = 2.0, tooManyEnabled = true, tooManyVisits = 2)
         val old = mapOf("a" to listOf(Reading(t("2026-10-11T11:00:00"), 10.0)))
-        assertTrue(evaluateAlerts(now, listOf("a" to "Luna"), old, s, fmt, z).any { it.key.startsWith("novisit") })
+        assertTrue(evaluateAlerts(now, listOf("a" to "Luna"), old, s, emptyMap(), fmt, z).any { it.key.startsWith("novisit") })
         val busy = mapOf("a" to (1..3).map { Reading(now - it * 3_600_000L, 10.0) })
-        val alerts = evaluateAlerts(now, listOf("a" to "Luna"), busy, s, fmt, z)
+        val alerts = evaluateAlerts(now, listOf("a" to "Luna"), busy, s, emptyMap(), fmt, z)
         assertTrue(alerts.any { it.key.startsWith("toomany") })
         assertTrue(alerts.none { it.key.startsWith("novisit") })
     }
@@ -81,8 +81,8 @@ class HistoryTest {
             assertEquals(days, settings.noVisitDays)
             assertEquals(settings, json.decodeFromString<AlertSettings>(json.encodeToString(AlertSettings.serializer(), settings)))
             val due = last + (days * 86_400_000L).toLong()
-            assertTrue(evaluateAlerts(due - 1, listOf("a" to "Luna"), weights, settings, fmt, z).isEmpty())
-            val alert = evaluateAlerts(due, listOf("a" to "Luna"), weights, settings, fmt, z).single()
+            assertTrue(evaluateAlerts(due - 1, listOf("a" to "Luna"), weights, settings, emptyMap(), fmt, z).isEmpty())
+            val alert = evaluateAlerts(due, listOf("a" to "Luna"), weights, settings, emptyMap(), fmt, z).single()
             assertEquals("No visits from Luna in the last $label.", alert.body)
         }
     }
@@ -94,34 +94,49 @@ class HistoryTest {
             Reading(t("2026-10-12T08:00:00"), 10.9), // back in
             Reading(t("2026-10-13T08:00:00"), 9.8), // below
         )
-        val s = AlertSettings(ranges = mapOf("a" to WeightRange(10.0, 11.0, t("2026-10-01T00:00:00"))))
-        val a = evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), s, fmt, z)
+        val s = AlertSettings(rangeAlerts = mapOf("a" to t("2026-10-01T00:00:00")))
+        val ranges = mapOf("a" to WeightRange(10.0, 11.0, t("2026-10-01T00:00:00")))
+        val a = evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), s, ranges, fmt, z)
         assertEquals(listOf("above", "back in", "below"), a.map { it.title.removePrefix("Mochi is ").substringBefore(" the") })
         assertTrue(a[0].body.endsWith("over the 10.0–11.0 range.")); assertTrue(a[1].body.endsWith("within 10.0–11.0."))
         assertEquals(3, a.map { it.key }.toSet().size)
-        // Changes before the range was set are ignored.
-        val late = s.copy(ranges = mapOf("a" to WeightRange(10.0, 11.0, t("2026-10-13T00:00:00"))))
-        assertEquals(1, evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), late, fmt, z).size)
+        // Changes before the range was set, or before its alert was turned on, are ignored.
+        val late = mapOf("a" to WeightRange(10.0, 11.0, t("2026-10-13T00:00:00")))
+        assertEquals(1, evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), s, late, fmt, z).size)
+        val turnedOnLate = AlertSettings(rangeAlerts = mapOf("a" to t("2026-10-13T00:00:00")))
+        assertEquals(1, evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), turnedOnLate, ranges, fmt, z).size)
+        // A range without its alert switched on, or an alert without a range, stays quiet.
+        assertTrue(evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), AlertSettings(), ranges, fmt, z).isEmpty())
+        assertTrue(evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), s, emptyMap(), fmt, z).isEmpty())
     }
 
-    @Test fun aRangeAloneKeepsTheBackgroundCheckRunning() {
+    @Test fun aRangeAlertAloneKeepsTheBackgroundCheckRunning() {
         assertTrue(!AlertSettings().anyCheckedRule)
-        assertTrue(AlertSettings(ranges = mapOf("a" to WeightRange(9.0, 11.0, 0))).anyCheckedRule)
-        assertTrue(AlertSettings(targets = mapOf("a" to Target(10.0, 0))).migrated(1).anyCheckedRule)
+        assertTrue(AlertSettings(rangeAlerts = mapOf("a" to 0L)).anyCheckedRule)
+        assertTrue(migrateRanges(AlertSettings(targets = mapOf("a" to Target(10.0, 0))), LocalData(), 1).first.anyCheckedRule)
+        assertTrue(migrateRanges(AlertSettings(ranges = mapOf("a" to WeightRange(9.0, 11.0, 0))), LocalData(), 1).first.anyCheckedRule)
         assertTrue(AlertSettings(robot = RobotTopics(errors = true)).anyCheckedRule)
     }
 
     @Test fun oldTargetWeightBecomesARangeAroundIt() {
         val old = AlertSettings(targets = mapOf("a" to Target(10.0, 5), "b" to Target(8.0, 5)), ranges = mapOf("b" to WeightRange(7.0, 9.0, 1)))
-        val m = old.migrated(now = 99)
-        assertTrue(m.targets.isEmpty())
-        val a = m.ranges.getValue("a")
+        val (m, l) = migrateRanges(old, LocalData(), now = 99)
+        assertTrue(m.targets.isEmpty()); assertTrue(m.ranges.isEmpty())
+        val a = l.weightRanges.getValue("a")
         assertEquals(9.5, a.minLbs, 1e-9); assertEquals(10.5, a.maxLbs, 1e-9); assertEquals(99, a.setAt)
-        assertEquals(WeightRange(7.0, 9.0, 1), m.ranges.getValue("b")) // a range already set wins
-        assertEquals(m, m.migrated(200)) // nothing left to migrate
+        assertEquals(WeightRange(7.0, 9.0, 1), l.weightRanges.getValue("b")) // a 1.2.1 range moves as it is, over an old target
+        assertEquals(mapOf("a" to 99L, "b" to 1L), m.rangeAlerts) // their alerts stay on, from when they were set
+        assertEquals(m to l, migrateRanges(m, l, 200)) // nothing left to migrate
         // Settings saved by older versions still load.
         val saved = kotlinx.serialization.json.Json.decodeFromString<AlertSettings>("""{"targets":{"a":{"lbs":10.0,"setAt":5}}}""")
-        assertEquals(1, saved.migrated(1).ranges.size)
+        assertEquals(1, migrateRanges(saved, LocalData(), 1).second.weightRanges.size)
+    }
+
+    @Test fun aRangeAlreadyOnTheProfileAndAnAlertAlreadyOnWin() {
+        val old = AlertSettings(ranges = mapOf("a" to WeightRange(7.0, 9.0, 1)), rangeAlerts = mapOf("a" to 50L))
+        val (m, l) = migrateRanges(old, LocalData(weightRanges = mapOf("a" to WeightRange(8.0, 10.0, 40))), 99)
+        assertEquals(WeightRange(8.0, 10.0, 40), l.weightRanges.getValue("a"))
+        assertEquals(mapOf("a" to 50L), m.rangeAlerts)
     }
 
     @Test fun parsesApiTimestamps() {

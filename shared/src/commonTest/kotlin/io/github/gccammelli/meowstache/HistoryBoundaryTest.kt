@@ -76,12 +76,13 @@ class HistoryBoundaryTest {
     }
 
     @Test fun alertThresholdsExcludeFutureReadingsAndUnchangedRangeSides() {
-        val settings=AlertSettings(noVisitEnabled=true,noVisitDays=1.0,tooManyEnabled=true,tooManyVisits=1,ranges=mapOf("pet" to WeightRange(10.5,11.5,0)))
+        val settings=AlertSettings(noVisitEnabled=true,noVisitDays=1.0,tooManyEnabled=true,tooManyVisits=1,rangeAlerts=mapOf("pet" to 0L))
+        val ranges=mapOf("pet" to WeightRange(10.5,11.5,0))
         val unchanged=listOf(Reading(now-2*oneDay,10.0),Reading(now-oneDay,10.0))
-        val alerts=evaluateAlerts(now,listOf("pet" to "Mochi","absent" to "Luna"),mapOf("pet" to unchanged),settings,fmt,zone)
+        val alerts=evaluateAlerts(now,listOf("pet" to "Mochi","absent" to "Luna"),mapOf("pet" to unchanged),settings,ranges,fmt,zone)
         assertEquals(1,alerts.size); assertTrue(alerts.single().body.endsWith("1 day."))
         val future=listOf(Reading(now+minute,10.0),Reading(now-10*minute,10.0))
-        assertTrue(evaluateAlerts(now,listOf("pet" to "Mochi"),mapOf("pet" to future),settings,fmt,zone).isEmpty())
+        assertTrue(evaluateAlerts(now,listOf("pet" to "Mochi"),mapOf("pet" to future),settings,ranges,fmt,zone).isEmpty())
     }
 
     @Test fun emptyAndSingleVisitRecapsKeepUnknownDurationsExplicit() {
@@ -124,9 +125,10 @@ class HistoryBoundaryTest {
     }
 
     @Test fun rangeBoundsCountAsInsideAndJumpsAcrossTheRangeStillAlert() {
-        val settings=AlertSettings(ranges=mapOf("pet" to WeightRange(10.0,11.0,0)))
+        val settings=AlertSettings(rangeAlerts=mapOf("pet" to 0L))
+        val ranges=mapOf("pet" to WeightRange(10.0,11.0,0))
         fun notices(before: Double,after: Double)=evaluateAlerts(now,listOf("pet" to "Mochi"),
-            mapOf("pet" to listOf(Reading(now-2*oneDay,before),Reading(now-oneDay,after),Reading(now,after+5))),settings,fmt,zone) // today's reading never counts
+            mapOf("pet" to listOf(Reading(now-2*oneDay,before),Reading(now-oneDay,after),Reading(now,after+5))),settings,ranges,fmt,zone) // today's reading never counts
         assertTrue(notices(12.0,10.0).single().body.endsWith("within 10.0–11.0."))
         assertTrue(notices(12.0,9.0).single().title.contains("below"))
         assertTrue(notices(12.0,13.0).isEmpty()); assertTrue(notices(10.0,11.0).isEmpty()); assertTrue(notices(9.0,9.5).isEmpty())

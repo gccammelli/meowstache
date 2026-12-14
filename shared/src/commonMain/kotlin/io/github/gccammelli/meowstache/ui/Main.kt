@@ -113,10 +113,10 @@ val yesterday: LocalDate get() = LocalDate.now().minusDays(1)
 fun AppState.readings(petId: String): List<Reading> = history[petId].orEmpty()
 fun AppState.pet(id: String): Pet? = pets.firstOrNull { it.id == id }
 
-/** The pet's healthy weight range in chart units, when one is set (Notifications › Healthy weight range). */
+/** The pet's healthy weight range in chart units, when one is set (pet profile › Healthy weight range). */
 @Composable
 private fun healthyBand(petId: String): Pair<Double, Double>? {
-    val range = Repo.alerts.collectAsState().value.ranges[petId] ?: return null
+    val range = Repo.local.collectAsState().value.weightRanges[petId] ?: return null
     Repo.units.collectAsState().value // re-read when the units change
     return Repo.weightNum(range.minLbs) to Repo.weightNum(range.maxLbs)
 }
@@ -647,7 +647,9 @@ fun PetProfileScreen(nav: NavHostController, id: String) {
     val r = s.readings(id)
     var localEdit by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<String?>(null) }
-    val notes = Repo.local.collectAsState().value.petNotes[id] ?: io.github.gccammelli.meowstache.PetNotes()
+    val localData = Repo.local.collectAsState().value
+    val notes = localData.petNotes[id] ?: io.github.gccammelli.meowstache.PetNotes()
+    val range = localData.weightRanges[id]
     if (localEdit) LocalPetDialog(p, { nav.popBackStack() }) { localEdit = false }
     Box(Modifier.fillMaxSize().background(W.Bg)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -672,6 +674,7 @@ fun PetProfileScreen(nav: NavHostController, id: String) {
                 Spacer(Modifier.height(14.dp))
                 InfoRow(petGenderIcon(p.gender), "Gender", p.fixedLabel)
                 InfoRow(Icons.Filled.Scale, "Reference weight", Repo.weight(p.referenceLbs))
+                InfoRow(Icons.Filled.Scale, "Healthy weight range", range?.let(::rangeLabel) ?: "Tap to set") { edit = "range" }
                 InfoRow(Icons.Filled.Cake, "Birthday", p.birthday?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "—")
                 InfoRow(Icons.Filled.CalendarMonth, "Age", Repo.ageLabel(p, long = true).ifBlank { "—" })
                 InfoRow(Icons.Filled.Pets, "Breed", p.breed)
@@ -700,6 +703,8 @@ fun PetProfileScreen(nav: NavHostController, id: String) {
         "personality" -> ChoiceDialog("Personality", PERSONALITIES, notes.personality.toSet(), { edit = null }, note, multi = true) { v ->
             save { it.copy(personality = PERSONALITIES.filter { t -> t in v }) }
         }
+        "range" -> RangeDialog(p.name, range ?: io.github.gccammelli.meowstache.WeightRange.around(p.referenceLbs ?: yesterdayLbs(r) ?: 10.0, 0),
+            range != null, { Repo.setWeightRange(id, it) }, { edit = null })
     }
 }
 

@@ -510,27 +510,26 @@ fun NotificationsScreen(nav: NavHostController) {
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = W.Line)
 
-                Text("Healthy weight range", color = W.Text, fontSize = 13.sp)
-                Text("Optional, per pet. Alerts when the daily average weight leaves the range, and when it comes back.",
+                Text("Out of healthy weight range", color = W.Text, fontSize = 13.sp)
+                Text("Per pet. Alerts when the daily average weight leaves the pet's healthy weight range, and when it comes back. Set the range on the pet's profile.",
                     color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
-                var editing by remember { mutableStateOf<io.github.gccammelli.meowstache.Pet?>(null) }
+                val ranges = Repo.local.collectAsState().value.weightRanges
                 s.pets.forEach { p ->
-                    val range = a.ranges[p.id]
-                    Row(Modifier.fillMaxWidth().clickable { editing = p }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val range = ranges[p.id]
+                    Row(Modifier.fillMaxWidth().clickable { nav.navigate("pet/${p.id}") }.padding(vertical = 6.dp).testTag("range alert ${p.id}"),
+                        verticalAlignment = Alignment.CenterVertically) {
                         Avatar(p.image, 40.dp)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(p.name, color = W.Text, fontSize = 13.sp)
-                            Text("Now ${Repo.weight(yesterdayLbs(s.readings(p.id)))}", color = W.Text2, fontSize = 12.sp)
+                            Text(range?.let { "Range ${rangeLabel(it)}" } ?: "No range set: tap to set one", color = W.Text2, fontSize = 12.sp)
                         }
-                        Text(range?.let(::rangeLabel) ?: "Off", color = if (range != null) Color(0xFF2B2B2B) else W.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (range != null) W.Accent else W.Inner).padding(horizontal = 16.dp, vertical = 8.dp))
+                        Switch(range != null && p.id in a.rangeAlerts, { on ->
+                            update(a.copy(rangeAlerts = if (on) a.rangeAlerts + (p.id to nowMs()) else a.rangeAlerts - p.id))
+                        }, enabled = range != null, modifier = Modifier.testTag("range alert switch ${p.id}"), colors = SwitchDefaults.colors(
+                            checkedTrackColor = W.Blue, checkedThumbColor = Color.White, uncheckedTrackColor = Color(0xFFDDDDDD), uncheckedThumbColor = Color.White,
+                            uncheckedBorderColor = Color.Transparent, disabledCheckedTrackColor = W.Blue.copy(alpha = 0.4f), disabledUncheckedTrackColor = W.pick(0xFF666666, 0xFFEEEEEE),
+                        ))
                     }
-                }
-                editing?.let { p ->
-                    val current = a.ranges[p.id] ?: WeightRange.around(yesterdayLbs(s.readings(p.id)) ?: 10.0, 0)
-                    RangeDialog(p.name, current, a.ranges[p.id] != null, { picked ->
-                        update(a.copy(ranges = if (picked == null) a.ranges - p.id else a.ranges + (p.id to picked.copy(setAt = nowMs()))))
-                    }, { editing = null })
                 }
                 Spacer(Modifier.height(12.dp))
                 Pill("Check now", {
@@ -576,9 +575,9 @@ private fun WeightWheels(label: String, pick: WeightPick) {
     }
 }
 
-/** Lowest and highest healthy weight; Save stays off until the lowest is below the highest. */
+/** Lowest and highest healthy weight; Save stays off until the lowest is below the highest. Shown from the pet's profile. */
 @Composable
-private fun RangeDialog(name: String, start: WeightRange, isSet: Boolean, onSave: (WeightRange?) -> Unit, onDismiss: () -> Unit) {
+fun RangeDialog(name: String, start: WeightRange, isSet: Boolean, onSave: (WeightRange?) -> Unit, onDismiss: () -> Unit) {
     val low = remember { WeightPick(start.minLbs) }
     val high = remember { WeightPick(start.maxLbs) }
     val valid = low.lbs < high.lbs
@@ -599,7 +598,7 @@ private fun RangeDialog(name: String, start: WeightRange, isSet: Boolean, onSave
         },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = { if (isSet) onSave(null); onDismiss() }) {
-                Text(if (isSet) "Turn off" else "Cancel", color = W.Text2)
+                Text(if (isSet) "Remove" else "Cancel", color = W.Text2)
             }
         },
     )

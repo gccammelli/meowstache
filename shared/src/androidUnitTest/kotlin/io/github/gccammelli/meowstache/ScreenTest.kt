@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
 import io.github.gccammelli.meowstache.ui.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
@@ -533,12 +535,45 @@ class ScreenTest {
         assertEquals(0, Repo.scoopsSaved(robot))
     }
 
-    @Test fun notificationTargetShowsEditableWeight() {
-        show("Notifications") { NotificationsScreen(it) }
-        compose.onNodeWithText(pet.name).performScrollTo().performClick()
+    @Test fun profileSetsTheHealthyWeightRange() {
+        show(pet.name) { PetProfileScreen(it, pet.id) }
+        compose.onNodeWithText("Healthy weight range").performScrollTo().performClick()
         compose.onNodeWithText("${pet.name}'s healthy weight range").assertExists()
         compose.onNodeWithText("Save").performClick()
-        assertTrue(Repo.alerts.value.ranges.containsKey(pet.id))
+        assertTrue(Repo.local.value.weightRanges.containsKey(pet.id))
+        assertFalse(pet.id in Repo.alerts.value.rangeAlerts) // setting a range doesn't turn its alert on
+        Repo.setWeightRange(pet.id, null)
+    }
+
+    @Test fun notificationsToggleTheOutOfRangeAlertOnlyForPetsWithARange() {
+        Repo.setWeightRange(pet.id, null); Repo.setAlerts(AlertSettings())
+        show("Notifications") { NotificationsScreen(it) }
+        compose.onNodeWithTag("range alert switch ${pet.id}").performScrollTo().assertIsNotEnabled()
+        compose.onAllNodesWithText("No range set: tap to set one").onFirst().assertExists()
+        Repo.setWeightRange(pet.id, WeightRange(9.0, 11.0, 0)); compose.waitForIdle()
+        compose.onNodeWithTag("range alert switch ${pet.id}").assertIsEnabled().performClick()
+        assertTrue(pet.id in Repo.alerts.value.rangeAlerts)
+        assertTrue(Repo.alerts.value.anyCheckedRule)
+        compose.onNodeWithTag("range alert switch ${pet.id}").performClick()
+        assertFalse(pet.id in Repo.alerts.value.rangeAlerts)
+        // Removing the range also turns its alert off.
+        compose.onNodeWithTag("range alert switch ${pet.id}").performClick()
+        Repo.setWeightRange(pet.id, null)
+        assertFalse(pet.id in Repo.alerts.value.rangeAlerts)
+        Repo.setAlerts(AlertSettings())
+    }
+
+    @Test fun notificationsRangeRowOpensThePetProfile() {
+        compose.setContent { CompositionLocalProvider(LocalPlatform provides platform) { AppTheme {
+            val nav = rememberNavController()
+            val id = pet.id
+            NavHost(nav, "notifications") {
+                composable("notifications") { NotificationsScreen(nav) }
+                composable("pet/$id") { PetProfileScreen(nav, id) }
+            }
+        } } }
+        compose.onNodeWithTag("range alert ${pet.id}").performScrollTo().performClick()
+        compose.onNodeWithText("Healthy weight range").assertExists()
     }
 
     @Test fun backupMergesHistoryAndRejectsWrongApplicationOrFutureVersion() = runBlocking<Unit> {
@@ -771,7 +806,7 @@ class ScreenTest {
         assertTrue(urls.any { it.endsWith("/issues") })
     }
 
-    @Test fun notificationChoicesPersistAndScheduleChecksAndCanDisableATarget() {
+    @Test fun notificationChoicesPersistAndScheduleChecksAndCanDisableARangeAlert() {
         show("Notifications") { NotificationsScreen(it) }
         fun toggle(label: String) {
             compose.onNodeWithText(label).performScrollTo()
@@ -792,11 +827,12 @@ class ScreenTest {
         toggle("Daily recap")
         compose.onNodeWithText(hourLabel(10)).performScrollTo().performClick()
         assertEquals(10, Repo.alerts.value.recapHour)
-        compose.onNodeWithText(pet.name).performScrollTo().performClick()
-        compose.onNodeWithText("Save").performClick()
-        compose.onNodeWithText(pet.name).performClick()
-        compose.onNodeWithText("Turn off").performClick()
-        assertFalse(Repo.alerts.value.targets.containsKey(pet.id))
+        Repo.setWeightRange(pet.id, WeightRange(9.0, 11.0, 0)); compose.waitForIdle()
+        compose.onNodeWithTag("range alert switch ${pet.id}").performScrollTo().performClick()
+        assertTrue(pet.id in Repo.alerts.value.rangeAlerts)
+        compose.onNodeWithTag("range alert switch ${pet.id}").performClick()
+        assertFalse(pet.id in Repo.alerts.value.rangeAlerts)
+        Repo.setWeightRange(pet.id, null)
         compose.onNodeWithText("Check now").performScrollTo().performClick()
         assertNotNull(notified); assertTrue(alertsScheduled >= 8)
         assertTrue(messages.last().contains("report") || messages.last().contains("alert(s)"))
@@ -1095,30 +1131,44 @@ class ScreenTest {
         } finally { field.set(Repo,original) }
     }
 
-    @Test fun weightRangeInPoundsPreservesHundredthsAndCancelDoesNotEnableARange() {
+    /** The demo pet without a reference weight, so the dialog starts from its weighings. */
+    private fun petWithoutReference() = Pet(JsonObject(pet.raw - "weight"))
+
+    @Test fun weightRangeInPoundsPreservesHundredthsAndCancelDoesNotSetARange() {
         Repo.setUnits("lbs"); Repo.setDecimals(2)
-        val p=pet
+        val p=petWithoutReference()
         val yesterday=LocalDate.now().minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()+12*3_600_000
         Repo.state.value=Repo.state.value.copy(pets=listOf(p),weights=mapOf(p.id to listOf(Reading(yesterday,12.34))),acts=emptyMap(),overrides=emptyMap())
-        show("Notifications") { NotificationsScreen(it) }
-        compose.onNodeWithText(p.name).performScrollTo().performClick()
+        show(p.name) { PetProfileScreen(it, p.id) }
+        compose.onNodeWithText("Healthy weight range").performScrollTo().performClick()
         compose.onNodeWithText("Lowest").assertExists(); compose.onNodeWithText("Highest").assertExists()
         compose.onNodeWithText("Cancel").performClick()
-        assertFalse(Repo.alerts.value.ranges.containsKey(p.id))
-        compose.onNodeWithText(p.name).performClick()
+        assertFalse(Repo.local.value.weightRanges.containsKey(p.id))
+        compose.onNodeWithText("Healthy weight range").performClick()
         compose.onNodeWithText("Save").performClick()
-        val saved=Repo.alerts.value.ranges.getValue(p.id)
+        val saved=Repo.local.value.weightRanges.getValue(p.id)
         assertEquals(11.72,saved.minLbs,0.0001); assertEquals(12.96,saved.maxLbs,0.0001) // 12.34 ± 5%, to the hundredth
         compose.onNodeWithText("11.72–12.96 lbs").assertExists()
-        compose.onNodeWithText(p.name).performClick()
-        compose.onNodeWithText("Turn off").performClick()
-        assertFalse(Repo.alerts.value.ranges.containsKey(p.id))
+        compose.onNodeWithText("Healthy weight range").performClick()
+        compose.onNodeWithText("Remove").performClick()
+        assertFalse(Repo.local.value.weightRanges.containsKey(p.id))
+    }
+
+    @Test fun weightRangeStartsAroundTheReferenceWeight() {
+        Repo.setUnits("lbs"); Repo.setDecimals(1)
+        val ref=pet.referenceLbs!!
+        show(pet.name) { PetProfileScreen(it, pet.id) }
+        compose.onNodeWithText("Healthy weight range").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        val saved=Repo.local.value.weightRanges.getValue(pet.id)
+        assertEquals(ref*0.95,saved.minLbs,0.051); assertEquals(ref*1.05,saved.maxLbs,0.051)
+        Repo.setWeightRange(pet.id, null)
     }
 
     @Test fun weightRangeDialogDisablesSaveUntilLowestIsBelowHighest() {
         Repo.setUnits("kg"); Repo.setDecimals(1)
-        show("Notifications") { NotificationsScreen(it) }
-        compose.onNodeWithText(pet.name).performScrollTo().performClick()
+        show(pet.name) { PetProfileScreen(it, pet.id) }
+        compose.onNodeWithText("Healthy weight range").performScrollTo().performClick()
         val error="The lowest weight must be below the highest."
         compose.onNodeWithText(error).assertDoesNotExist()
         repeat(4) { compose.onNodeWithTag("Lowest wheel").performTouchInput { swipeUp(durationMillis=300) }; compose.waitForIdle() }
@@ -1127,40 +1177,41 @@ class ScreenTest {
         repeat(8) { compose.onNodeWithTag("Lowest wheel").performTouchInput { swipeDown(durationMillis=300) }; compose.waitForIdle() }
         compose.onNodeWithText(error).assertDoesNotExist()
         compose.onNodeWithText("Save").assertIsEnabled().performClick()
-        val saved=Repo.alerts.value.ranges.getValue(pet.id)
+        val saved=Repo.local.value.weightRanges.getValue(pet.id)
         assertTrue(saved.minLbs < saved.maxLbs)
-        Repo.setAlerts(AlertSettings())
+        Repo.setWeightRange(pet.id, null)
     }
 
-    @Test fun aPetWithNoWeighingsStartsItsRangeAroundTenPounds() {
+    @Test fun aPetWithNoWeighingsOrReferenceStartsItsRangeAroundTenPounds() {
         Repo.setUnits("lbs"); Repo.setDecimals(1)
-        Repo.state.value=Repo.state.value.copy(pets=listOf(pet),weights=emptyMap(),acts=emptyMap(),overrides=emptyMap())
-        show("Notifications") { NotificationsScreen(it) }
-        compose.onNodeWithText(pet.name).performScrollTo().performClick()
+        val p=petWithoutReference()
+        Repo.state.value=Repo.state.value.copy(pets=listOf(p),weights=emptyMap(),acts=emptyMap(),overrides=emptyMap())
+        show(p.name) { PetProfileScreen(it, p.id) }
+        compose.onNodeWithText("Healthy weight range").performScrollTo().performClick()
         compose.onNodeWithText("Save").performClick()
-        val saved=Repo.alerts.value.ranges.getValue(pet.id)
+        val saved=Repo.local.value.weightRanges.getValue(p.id)
         assertEquals(9.5,saved.minLbs,0.0001); assertEquals(10.5,saved.maxLbs,0.0001)
-        Repo.setAlerts(AlertSettings())
+        Repo.setWeightRange(p.id, null)
     }
 
     @Test fun healthyRangeBandShowsOnBothWeightChartsOnlyWhenSet() {
         show("${pet.name}’s Insights") { PetInsightsScreen(it, pet.id) }
         compose.onNodeWithText("Healthy range").assertDoesNotExist()
-        Repo.setAlerts(AlertSettings(ranges=mapOf(pet.id to WeightRange(9.0,11.0,0))))
+        Repo.setWeightRange(pet.id, WeightRange(9.0,11.0,0))
         compose.waitForIdle()
         compose.onNodeWithText("Healthy range").assertExists()
-        Repo.setAlerts(AlertSettings())
+        Repo.setWeightRange(pet.id, null)
     }
 
     @Test fun healthyRangeBandShowsOnTheSmartScaleChartInBothModes() {
-        Repo.setAlerts(AlertSettings(ranges=mapOf(pet.id to WeightRange(9.0,11.0,0))))
+        Repo.setWeightRange(pet.id, WeightRange(9.0,11.0,0))
         show("SmartScale® Details") { ScaleDetailsScreen(it, pet.id) }
         compose.onNodeWithText("Healthy range").assertExists()
         compose.onAllNodesWithTag("chart").onFirst().performTouchInput { click(center) }
         compose.onNodeWithContentDescription("Tap for every weighing", substring = true).performClick()
         compose.onNodeWithText("Every weighing").assertExists()
         compose.onNodeWithText("Healthy range").assertExists()
-        Repo.setAlerts(AlertSettings())
+        Repo.setWeightRange(pet.id, null)
     }
 
     @Test fun deletedPetsAndRobotsDoNotRenderStaleDetailScreens() {
