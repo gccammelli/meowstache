@@ -1,0 +1,1 @@
+Pet alerts now use a healthy weight range (lowest and highest) instead of a single target weight: alerts when the daily average leaves the range and when it comes back, shown as a band on the weight charts. Saved targets become a ±5% range.
