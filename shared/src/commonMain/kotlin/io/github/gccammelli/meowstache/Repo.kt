@@ -676,11 +676,17 @@ object Repo {
         val old = pet.id; val new = haPetId(name)
         if (old != new) {
             state.update { st -> st.copy(weights = st.weights - old + (new to merge(st.weights[new], st.weights[old].orEmpty()))) }
+            val rangeMoves = old in local.value.weightRanges
             updateLocal { l -> l.copy(petNotes = l.petNotes[old]?.let { l.petNotes - old + (new to it) } ?: l.petNotes,
                 overrides = l.overrides.mapValues { (_, p) -> if (p == old) new else p },
                 weightRanges = l.weightRanges[old]?.let { l.weightRanges - old + (new to it) } ?: l.weightRanges) }
-            // The alert restarts from now under the new id: its sent keys carry the old id, so older changes would fire again.
-            if (old in alerts.value.rangeAlerts) setAlerts(alerts.value.let { a -> a.copy(rangeAlerts = a.rangeAlerts - old + (new to nowMs())) })
+            // A moved range brings its own switch (bounds and consent stay together); an alert on restarts from now under
+            // the new id, since sent keys carry the old id and older changes would fire again. Without a moved range the
+            // new id keeps its own range and switch.
+            val a = alerts.value
+            val ra = if (rangeMoves) a.rangeAlerts - old - new + (if (old in a.rangeAlerts) mapOf(new to nowMs()) else emptyMap())
+                else a.rangeAlerts - old
+            if (ra != a.rangeAlerts) setAlerts(a.copy(rangeAlerts = ra))
             saveCache()
         }
     }

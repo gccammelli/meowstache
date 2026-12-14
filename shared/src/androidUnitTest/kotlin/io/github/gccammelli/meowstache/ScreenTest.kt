@@ -644,6 +644,12 @@ class ScreenTest {
             Repo.setWeightRange(id,null)
             assertTrue(Repo.renamePet(p,"Plain cat").isSuccess) // no range or alert under the old id to carry
             assertTrue(Repo.local.value.weightRanges.isEmpty()); assertTrue(Repo.alerts.value.rangeAlerts.isEmpty())
+            // Renamed onto a pet whose alert is on, with a range whose alert is off: the moved range keeps its switch off.
+            val third = haPetId("Third cat")
+            Repo.setWeightRange(p.id,WeightRange(8.0,10.0,0)); Repo.setAlerts(AlertSettings(rangeAlerts=mapOf(third to 5L)))
+            assertTrue(Repo.renamePet(p,"Third cat").isSuccess)
+            assertEquals(8.0,Repo.local.value.weightRanges.getValue(third).minLbs,0.0); assertTrue(Repo.alerts.value.rangeAlerts.isEmpty())
+            Repo.setWeightRange(third,null)
             Repo.setAlerts(AlertSettings())
             assertEquals(id,Repo.local.value.overrides[123])
             assertTrue(Repo.haDiagnostics("test").contains("mapped"))
@@ -1214,6 +1220,21 @@ class ScreenTest {
         val saved=Repo.local.value.weightRanges.getValue(p.id)
         assertTrue(saved.minLbs < 11.4); assertEquals(12.6, saved.maxLbs, 0.0001) // the edited picks, not a range around 20 lbs
         Repo.setWeightRange(p.id, null)
+    }
+
+    @Test fun theBackgroundCheckUsesAlertSettingsAsTheyAreAfterItsRefresh() = runBlocking<Unit> {
+        val yesterday=LocalDate.now().minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()+12*3_600_000
+        Repo.state.value=Repo.state.value.copy(pets=listOf(pet),weights=mapOf(pet.id to listOf(Reading(yesterday-86_400_000,10.0),Reading(yesterday,12.0))),acts=emptyMap(),overrides=emptyMap())
+        Repo.updateLocal { it.copy(weightRanges=mapOf(pet.id to WeightRange(9.0, 11.0, 0))) } // set long before these weighings
+        Repo.setAlerts(AlertSettings(rangeAlerts=mapOf(pet.id to 0L)))
+        val on=refreshForAlerts {}!!
+        assertTrue(allAlerts(on.first, on.second).any { it.key.startsWith("range:") })
+        // The switch turned off while the refresh runs: nothing about the range is reported.
+        val off=refreshForAlerts { Repo.setAlerts(AlertSettings()) }!!
+        assertTrue(allAlerts(off.first, off.second).none { it.key.startsWith("range:") })
+        // A failed refresh evaluates nothing.
+        assertNull(refreshForAlerts { Repo.state.value=Repo.state.value.copy(error="offline") })
+        Repo.state.value=Repo.state.value.copy(error=null); Repo.setWeightRange(pet.id, null)
     }
 
     @Test fun aZeroReferenceWeightFallsBackToYesterdaysWeight() {

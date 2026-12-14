@@ -3,6 +3,16 @@ package io.github.gccammelli.meowstache
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
+/**
+ * The background check's refresh, then the state and alert settings to evaluate, both read after it so a switch
+ * changed during the refresh is used together with the ranges [allAlerts] reads. Null when the refresh failed.
+ */
+suspend fun refreshForAlerts(refresh: suspend () -> Unit): Pair<AppState, AlertSettings>? {
+    refresh()
+    val st = Repo.state.value
+    return if (st.error != null) null else st to Repo.alerts.value
+}
+
 /** Every alert rule: the original pet alerts plus the premium-style recap and pattern alerts. */
 fun allAlerts(st: AppState, s: AlertSettings, now: Long = nowMs()): List<PetAlert> {
     val fmt: (Double) -> String = { Repo.weight(it) }

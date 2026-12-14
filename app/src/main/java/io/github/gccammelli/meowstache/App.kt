@@ -37,11 +37,7 @@ class App : Application() {
 suspend fun checkAlerts(ctx: Context): Boolean {
     if (!Repo.alerts.value.anyCheckedRule) return true
     // Full refresh: recaps and patterns need fresh activity for visit durations (incremental, so cheap).
-    Repo.refresh(full = true)
-    val st = Repo.state.value
-    if (st.error != null) return false
-    // Settings read after the refresh, so a switch changed meanwhile is used together with the ranges allAlerts reads.
-    val s = Repo.alerts.value
+    val (st, s) = refreshForAlerts { Repo.refresh(full = true) } ?: return false
     val t = s.robot
     val alerts = allAlerts(st, s).toMutableList()
     if (t.updates && Repo.firmwareCheckDue()) for (r in st.robots) {
