@@ -71,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -563,7 +564,8 @@ private fun WeightWheels(label: String, pick: WeightPick) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(label, color = W.Text2, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Wheel(pick.wholes.map { "$it" }, pick.wholes.indexOf(pick.whole), { pick.whole = pick.wholes[it] }, Modifier.width(72.dp), rowHeight = 36.dp, visible = 3)
+            Wheel(pick.wholes.map { "$it" }, pick.wholes.indexOf(pick.whole), { pick.whole = pick.wholes[it] },
+                Modifier.width(72.dp).testTag("$label wheel"), rowHeight = 36.dp, visible = 3)
             Text(".", color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Wheel((0 until pick.steps).map { if (pick.steps == 100) "%02d".format(it) else "$it" }, pick.frac, { pick.frac = it }, Modifier.width(72.dp), rowHeight = 36.dp, visible = 3)
             Text(Repo.unitLabel(), color = W.Text2, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))

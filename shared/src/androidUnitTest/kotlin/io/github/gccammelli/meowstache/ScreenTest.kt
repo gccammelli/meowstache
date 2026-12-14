@@ -1115,6 +1115,43 @@ class ScreenTest {
         assertFalse(Repo.alerts.value.ranges.containsKey(p.id))
     }
 
+    @Test fun weightRangeDialogDisablesSaveUntilLowestIsBelowHighest() {
+        Repo.setUnits("kg"); Repo.setDecimals(1)
+        show("Notifications") { NotificationsScreen(it) }
+        compose.onNodeWithText(pet.name).performScrollTo().performClick()
+        val error="The lowest weight must be below the highest."
+        compose.onNodeWithText(error).assertDoesNotExist()
+        repeat(4) { compose.onNodeWithTag("Lowest wheel").performTouchInput { swipeUp(durationMillis=300) }; compose.waitForIdle() }
+        compose.onNodeWithText(error).assertExists()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+        repeat(8) { compose.onNodeWithTag("Lowest wheel").performTouchInput { swipeDown(durationMillis=300) }; compose.waitForIdle() }
+        compose.onNodeWithText(error).assertDoesNotExist()
+        compose.onNodeWithText("Save").assertIsEnabled().performClick()
+        val saved=Repo.alerts.value.ranges.getValue(pet.id)
+        assertTrue(saved.minLbs < saved.maxLbs)
+        Repo.setAlerts(AlertSettings())
+    }
+
+    @Test fun healthyRangeBandShowsOnBothWeightChartsOnlyWhenSet() {
+        show("${pet.name}’s Insights") { PetInsightsScreen(it, pet.id) }
+        compose.onNodeWithText("Healthy range").assertDoesNotExist()
+        Repo.setAlerts(AlertSettings(ranges=mapOf(pet.id to WeightRange(9.0,11.0,0))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Healthy range").assertExists()
+        Repo.setAlerts(AlertSettings())
+    }
+
+    @Test fun healthyRangeBandShowsOnTheSmartScaleChartInBothModes() {
+        Repo.setAlerts(AlertSettings(ranges=mapOf(pet.id to WeightRange(9.0,11.0,0))))
+        show("SmartScale® Details") { ScaleDetailsScreen(it, pet.id) }
+        compose.onNodeWithText("Healthy range").assertExists()
+        compose.onAllNodesWithTag("chart").onFirst().performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("Tap for every weighing", substring = true).performClick()
+        compose.onNodeWithText("Every weighing").assertExists()
+        compose.onNodeWithText("Healthy range").assertExists()
+        Repo.setAlerts(AlertSettings())
+    }
+
     @Test fun deletedPetsAndRobotsDoNotRenderStaleDetailScreens() {
         val selected=androidx.compose.runtime.mutableIntStateOf(0)
         compose.setContent { CompositionLocalProvider(LocalPlatform provides platform) { AppTheme {
