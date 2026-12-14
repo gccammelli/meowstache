@@ -100,11 +100,15 @@ class HistoryTest {
         assertEquals(listOf("above", "back in", "below"), a.map { it.title.removePrefix("Mochi is ").substringBefore(" the") })
         assertTrue(a[0].body.endsWith("over the 10.0–11.0 range.")); assertTrue(a[1].body.endsWith("within 10.0–11.0."))
         assertEquals(3, a.map { it.key }.toSet().size)
-        // Changes before the range was set, or before its alert was turned on, are ignored.
-        val late = mapOf("a" to WeightRange(10.0, 11.0, t("2026-10-13T00:00:00")))
-        assertEquals(1, evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), s, late, fmt, z).size)
-        val turnedOnLate = AlertSettings(rangeAlerts = mapOf("a" to t("2026-10-13T00:00:00")))
+        // Weighings before the range was set, or before its alert was turned on, are ignored, also as the day compared with.
+        val late = mapOf("a" to WeightRange(10.0, 11.0, t("2026-10-12T00:00:00")))
+        assertEquals(listOf("below"), evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), s, late, fmt, z).map { it.title.removePrefix("Mochi is ").substringBefore(" the") })
+        val turnedOnLate = AlertSettings(rangeAlerts = mapOf("a" to t("2026-10-12T00:00:00")))
         assertEquals(1, evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), turnedOnLate, ranges, fmt, z).size)
+        // Turned on mid-day while out of range: no "back in" from the readings before, and the day's mean leaves them out.
+        val midDay = AlertSettings(rangeAlerts = mapOf("a" to t("2026-10-11T12:00:00")))
+        val r2 = r + Reading(t("2026-10-11T18:00:00"), 10.5)
+        assertEquals(listOf("below"), evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r2), midDay, ranges, fmt, z).map { it.title.removePrefix("Mochi is ").substringBefore(" the") })
         // A range without its alert switched on, or an alert without a range, stays quiet.
         assertTrue(evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), AlertSettings(), ranges, fmt, z).isEmpty())
         assertTrue(evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), s, emptyMap(), fmt, z).isEmpty())
@@ -125,7 +129,7 @@ class HistoryTest {
         val a = l.weightRanges.getValue("a")
         assertEquals(9.5, a.minLbs, 1e-9); assertEquals(10.5, a.maxLbs, 1e-9); assertEquals(99, a.setAt)
         assertEquals(WeightRange(7.0, 9.0, 1), l.weightRanges.getValue("b")) // a 1.2.1 range moves as it is, over an old target
-        assertEquals(mapOf("a" to 99L, "b" to 1L), m.rangeAlerts) // their alerts stay on, from when they were set
+        assertEquals(mapOf("a" to 99L, "b" to 99L), m.rangeAlerts) // their alerts stay on, counting from the move
         assertEquals(m to l, migrateRanges(m, l, 200)) // nothing left to migrate
         // Settings saved by older versions still load.
         val saved = kotlinx.serialization.json.Json.decodeFromString<AlertSettings>("""{"targets":{"a":{"lbs":10.0,"setAt":5}}}""")
@@ -137,6 +141,9 @@ class HistoryTest {
         val (m, l) = migrateRanges(old, LocalData(weightRanges = mapOf("a" to WeightRange(8.0, 10.0, 40))), 99)
         assertEquals(WeightRange(8.0, 10.0, 40), l.weightRanges.getValue("a"))
         assertEquals(mapOf("a" to 50L), m.rangeAlerts)
+        // A profile range whose alert is off stays off.
+        val (off, _) = migrateRanges(AlertSettings(ranges = mapOf("a" to WeightRange(7.0, 9.0, 1))), l, 99)
+        assertTrue(off.rangeAlerts.isEmpty())
     }
 
     @Test fun parsesApiTimestamps() {

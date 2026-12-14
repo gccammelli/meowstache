@@ -346,9 +346,19 @@ object Repo {
         prefs.putString("local", json.encodeToString(local.value))
         state.update { it.copy(overrides = local.value.overrides) }
     }
-    /** Sets a pet's healthy weight range (counting from now), or with null removes it and its out-of-range alert. */
+    /**
+     * Sets a pet's healthy weight range, or with null removes it and its out-of-range alert. A changed range counts
+     * from now; saving the same bounds again keeps the old start, so it can't swallow a change not yet alerted.
+     */
     fun setWeightRange(petId: String, r: WeightRange?) {
-        updateLocal { it.copy(weightRanges = if (r == null) it.weightRanges - petId else it.weightRanges + (petId to r.copy(setAt = nowMs()))) }
+        updateLocal {
+            val cur = it.weightRanges[petId]
+            it.copy(weightRanges = when {
+                r == null -> it.weightRanges - petId
+                cur != null && cur.minLbs == r.minLbs && cur.maxLbs == r.maxLbs -> it.weightRanges
+                else -> it.weightRanges + (petId to r.copy(setAt = nowMs()))
+            })
+        }
         if (r == null && petId in alerts.value.rangeAlerts) setAlerts(alerts.value.copy(rangeAlerts = alerts.value.rangeAlerts - petId))
     }
     fun reassign(ts: Long, petId: String) = updateLocal { it.copy(overrides = it.overrides + (ts to petId)) }
@@ -660,7 +670,9 @@ object Repo {
         if (old != new) {
             state.update { st -> st.copy(weights = st.weights - old + (new to merge(st.weights[new], st.weights[old].orEmpty()))) }
             updateLocal { l -> l.copy(petNotes = l.petNotes[old]?.let { l.petNotes - old + (new to it) } ?: l.petNotes,
-                overrides = l.overrides.mapValues { (_, p) -> if (p == old) new else p }) }
+                overrides = l.overrides.mapValues { (_, p) -> if (p == old) new else p },
+                weightRanges = l.weightRanges[old]?.let { l.weightRanges - old + (new to it) } ?: l.weightRanges) }
+            alerts.value.rangeAlerts[old]?.let { on -> setAlerts(alerts.value.let { a -> a.copy(rangeAlerts = a.rangeAlerts - old + (new to on)) }) }
             saveCache()
         }
     }

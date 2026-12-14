@@ -578,8 +578,8 @@ private fun WeightWheels(label: String, pick: WeightPick) {
 /** Lowest and highest healthy weight; Save stays off until the lowest is below the highest. Shown from the pet's profile. */
 @Composable
 fun RangeDialog(name: String, start: WeightRange, isSet: Boolean, onSave: (WeightRange?) -> Unit, onDismiss: () -> Unit) {
-    val low = remember { WeightPick(start.minLbs) }
-    val high = remember { WeightPick(start.maxLbs) }
+    val low = remember(start) { WeightPick(start.minLbs) }
+    val high = remember(start) { WeightPick(start.maxLbs) }
     val valid = low.lbs < high.lbs
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss, containerColor = W.Card,

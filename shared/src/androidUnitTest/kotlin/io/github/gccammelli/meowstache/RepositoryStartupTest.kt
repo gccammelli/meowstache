@@ -71,7 +71,7 @@ class RepositoryStartupTest {
         try {
             val storage=boot(mapOf("alerts" to """{"ranges":{"cat":{"minLbs":9.0,"maxLbs":11.0,"setAt":7}}}"""))
             assertEquals(WeightRange(9.0,11.0,7),Repo.local.value.weightRanges.getValue("cat"))
-            assertEquals(mapOf("cat" to 7L),Repo.alerts.value.rangeAlerts)
+            assertTrue(Repo.alerts.value.rangeAlerts.getValue("cat") > 7L) // its alert counts from the upgrade, no burst of old ones
             assertTrue(Repo.alerts.value.ranges.isEmpty())
             assertEquals(Repo.alerts.value,json.decodeFromString<AlertSettings>(storage.settings.getString("alerts")!!))
         } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }

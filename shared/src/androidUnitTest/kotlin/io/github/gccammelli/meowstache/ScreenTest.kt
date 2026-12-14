@@ -583,6 +583,14 @@ class ScreenTest {
         Repo.importBackup(backup)
         assertEquals(before.weights, Repo.state.value.weights)
         assertEquals(before.acts, Repo.state.value.acts)
+        // Healthy weight ranges travel in the backup; a range already on the phone wins.
+        Repo.setWeightRange(pet.id, WeightRange(9.0, 11.0, 0))
+        val withRange = Repo.exportBackup()
+        Repo.setWeightRange(pet.id, null); Repo.importBackup(withRange)
+        assertEquals(9.0, Repo.local.value.weightRanges.getValue(pet.id).minLbs, 0.0)
+        Repo.setWeightRange(pet.id, WeightRange(8.0, 10.0, 0)); Repo.importBackup(withRange)
+        assertEquals(8.0, Repo.local.value.weightRanges.getValue(pet.id).minLbs, 0.0)
+        Repo.setWeightRange(pet.id, null)
         try { Repo.importBackup(backup.replace("meowstache", "other-app")); fail("Wrong application accepted") } catch (_: IllegalArgumentException) { }
         try { Repo.importBackup(backup.replace("\"version\":1", "\"version\":999")); fail("Future backup accepted") } catch (_: IllegalArgumentException) { }
     }
@@ -626,9 +634,13 @@ class ScreenTest {
             assertTrue(Repo.resetTracker(p).isSuccess)
             Repo.updateLocal { it.copy(petNotes=mapOf(p.id to PetNotes(adoptionDetails="Shelter"))) }
             Repo.reassign(123,p.id)
+            Repo.setWeightRange(p.id,WeightRange(9.0,11.0,0)); Repo.setAlerts(AlertSettings(rangeAlerts=mapOf(p.id to 5L)))
             assertTrue(Repo.renamePet(p,"Renamed cat").isSuccess)
             val id = haPetId("Renamed cat")
             assertEquals("Shelter",Repo.local.value.petNotes[id]?.adoptionDetails)
+            assertEquals(9.0,Repo.local.value.weightRanges.getValue(id).minLbs,0.0); assertFalse(p.id in Repo.local.value.weightRanges)
+            assertEquals(mapOf(id to 5L),Repo.alerts.value.rangeAlerts) // the range and its alert follow the new name
+            Repo.setAlerts(AlertSettings())
             assertEquals(id,Repo.local.value.overrides[123])
             assertTrue(Repo.haDiagnostics("test").contains("mapped"))
             assertTrue(Repo.latestFirmware(r)!!.contains("ESPHome"))
@@ -1152,6 +1164,14 @@ class ScreenTest {
         compose.onNodeWithText("Healthy weight range").performClick()
         compose.onNodeWithText("Remove").performClick()
         assertFalse(Repo.local.value.weightRanges.containsKey(p.id))
+    }
+
+    @Test fun savingTheSameBoundsKeepsTheRangeStart() {
+        Repo.setWeightRange(pet.id, WeightRange(9.0, 11.0, 0))
+        val start = Repo.local.value.weightRanges.getValue(pet.id).setAt
+        Repo.setWeightRange(pet.id, WeightRange(9.0, 11.0, 0))
+        assertEquals(start, Repo.local.value.weightRanges.getValue(pet.id).setAt)
+        Repo.setWeightRange(pet.id, null)
     }
 
     @Test fun weightRangeStartsAroundTheReferenceWeight() {

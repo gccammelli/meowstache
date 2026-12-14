@@ -223,16 +223,16 @@ data class AlertSettings(
 
 /**
  * Moves ranges out of the alert settings onto the pets' profiles, keeping their alerts on (they were set to alert):
- * - 1.2.1's `ranges` move as they are, alerting from when they were set.
- * - Older single targets become a ±[WeightRange.SPREAD] range around them that counts from [now], so weights from
- *   before the change don't fire a burst of "left the range" alerts.
- * A range already on the profile wins, and so does an alert already switched on.
+ * - 1.2.1's `ranges` move as they are.
+ * - Older single targets become a ±[WeightRange.SPREAD] range around them.
+ * Their alerts count from [now], so weights from before the move never fire a burst of old alerts. A range already on
+ * the profile wins, and its alert switch is left as it is.
  */
 fun migrateRanges(a: AlertSettings, l: LocalData, now: Long): Pair<AlertSettings, LocalData> {
     if (a.ranges.isEmpty() && a.targets.isEmpty()) return a to l
-    val moved = a.targets.mapValues { WeightRange.around(it.value.lbs, now) } + a.ranges
-    return a.copy(rangeAlerts = moved.mapValues { it.value.setAt } + a.rangeAlerts, ranges = emptyMap(), targets = emptyMap()) to
-        l.copy(weightRanges = moved + l.weightRanges)
+    val moved = (a.targets.mapValues { WeightRange.around(it.value.lbs, now) } + a.ranges) - l.weightRanges.keys
+    return a.copy(rangeAlerts = moved.mapValues { now } + a.rangeAlerts, ranges = emptyMap(), targets = emptyMap()) to
+        l.copy(weightRanges = l.weightRanges + moved)
 }
 
 /**
@@ -382,15 +382,15 @@ fun evaluateAlerts(
         val alertsOn = s.rangeAlerts[id] ?: continue
         val range = ranges[id] ?: continue
         val from = maxOf(range.setAt, alertsOn)
-        // Whole days only: today's mean of a reading or two would jitter, and a sent alert can't be taken back.
-        val byDay = r.filter { it.ts.localDate(zone) < today }.groupBy { it.ts.localDate(zone) }.entries.sortedBy { it.key }.associate { it.key to it.value }
+        // Only weighings from after the range was set and its alert turned on count, so neither a day's mean nor the
+        // day it is compared with mixes in old readings. Whole days only: today's mean of a reading or two would
+        // jitter, and a sent alert can't be taken back.
+        val byDay = r.filter { it.ts >= from && it.ts.localDate(zone) < today }.groupBy { it.ts.localDate(zone) }.entries.sortedBy { it.key }.associate { it.key to it.value }
         val daily = byDay.mapValues { (_, v) -> v.sumOf { it.lbs } / v.size }
         val days = daily.keys.toList()
         val span = "${fmt(range.minLbs)}–${fmt(range.maxLbs)}"
         for (i in 1 until days.size) {
             val day = days[i]
-            // Only a day weighed after the range was set and its alert turned on can fire, so neither alerts on old readings.
-            if (byDay.getValue(day).none { it.ts >= from }) continue
             val cur = daily.getValue(day)
             val side = range.side(cur)
             if (side == range.side(daily.getValue(days[i - 1]))) continue
