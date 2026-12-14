@@ -53,6 +53,18 @@ class RepositoryStartupTest {
         } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }
     }
 
+    @Test fun savedTargetWeightsAreMigratedToRangesAndSavedOnce() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val storage=boot(mapOf("alerts" to """{"targets":{"cat":{"lbs":10.0,"setAt":5}}}"""))
+            val range=Repo.alerts.value.ranges.getValue("cat")
+            assertEquals(9.5,range.minLbs,1e-9); assertEquals(10.5,range.maxLbs,1e-9)
+            assertTrue(Repo.alerts.value.targets.isEmpty())
+            val saved=json.decodeFromString<AlertSettings>(storage.settings.getString("alerts")!!)
+            assertEquals(Repo.alerts.value,saved)
+        } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }
+    }
+
     @Test fun malformedSavedPreferencesFallBackWithoutPreventingStartup() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {

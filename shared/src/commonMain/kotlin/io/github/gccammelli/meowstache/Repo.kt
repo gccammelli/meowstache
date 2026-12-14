@@ -131,7 +131,9 @@ object Repo {
         decimals.value = prefs.getInt("decimals", 1)
         showBlogs.value = prefs.getBoolean("showBlogs", false)
         showUnavailable.value = prefs.getBoolean("showUnavailable", true)
-        alerts.value = prefs.getString("alerts")?.let { runCatching { json.decodeFromString<AlertSettings>(it) }.getOrNull() } ?: AlertSettings()
+        val savedAlerts = prefs.getString("alerts")?.let { runCatching { json.decodeFromString<AlertSettings>(it) }.getOrNull() } ?: AlertSettings()
+        alerts.value = savedAlerts.migrated(nowMs())
+        if (alerts.value != savedAlerts) setAlerts(alerts.value) // target weight → range, saved once
         local.value = prefs.getString("local")?.let { runCatching { json.decodeFromString<LocalData>(it) }.getOrNull() } ?: LocalData()
         state.update { it.copy(overrides = local.value.overrides) }
         messages.value = prefs.getString("messages")?.let { runCatching { json.decodeFromString<List<Message>>(it) }.getOrNull() }.orEmpty()

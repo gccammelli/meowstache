@@ -113,6 +113,14 @@ val yesterday: LocalDate get() = LocalDate.now().minusDays(1)
 fun AppState.readings(petId: String): List<Reading> = history[petId].orEmpty()
 fun AppState.pet(id: String): Pet? = pets.firstOrNull { it.id == id }
 
+/** The pet's healthy weight range in chart units, when one is set (Notifications › Healthy weight range). */
+@Composable
+private fun healthyBand(petId: String): Pair<Double, Double>? {
+    val range = Repo.alerts.collectAsState().value.ranges[petId] ?: return null
+    Repo.units.collectAsState().value // re-read when the units change
+    return Repo.weightNum(range.minLbs) to Repo.weightNum(range.maxLbs)
+}
+
 /** The official app's "Yesterday's weight": mean of yesterday's readings, falling back to the latest reading. */
 fun yesterdayLbs(r: List<Reading>): Double? =
     dayReadings(r, yesterday).takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.lbs } / l.size } ?: r.lastOrNull()?.lbs
@@ -532,12 +540,14 @@ fun PetInsightsScreen(nav: NavHostController, id: String) {
             WCard(Modifier.fillMaxWidth()) { val (v, u) = splitWeight(yesterdayLbs(r)); BigStat(v, u, "Yesterday’s weight") }
             Spacer(Modifier.height(14.dp))
             val patterns = rememberPatterns(s, id, remember { (0..30).map { LocalDate.now().minusDays(it.toLong()) } })
+            val healthyBand = healthyBand(id)
             RangeChartCard(s.earliest(id)) { b, range ->
                 val w = weightSeries(r, b).map { it?.let(Repo::weightNum) }
                 val nn = w.filterNotNull()
                 Chart(w, b.map { it.label }, ChartKind.LINE, average = nn.takeIf { it.isNotEmpty() }?.average(),
-                    tooltip = { "${Repo.num(it)} ${Repo.unitLabel()}" }, marks = marksFor(b, range, patterns, io.github.gccammelli.meowstache.Metric.WEIGHT))
-                Legend("Weight" to W.Teal, "Average" to W.Purple)
+                    tooltip = { "${Repo.num(it)} ${Repo.unitLabel()}" }, marks = marksFor(b, range, patterns, io.github.gccammelli.meowstache.Metric.WEIGHT), band = healthyBand)
+                if (healthyBand != null) Legend("Weight" to W.Teal, "Healthy range" to W.Green, "Average" to W.Purple)
+                else Legend("Weight" to W.Teal, "Average" to W.Purple)
                 PatternFooter(b, range, patterns, io.github.gccammelli.meowstache.Metric.WEIGHT)
             }
             Spacer(Modifier.height(28.dp))
@@ -742,17 +752,19 @@ fun ScaleDetailsScreen(nav: NavHostController, id: String) {
                 WeightModeToggle(individual) { individual = it }
             }
             Spacer(Modifier.height(14.dp))
+            val healthyBand = healthyBand(id)
             RangeChartCard(s.earliest(id), header = {
                 Text("Weight Overview", color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }) { b, _ ->
                 val tip: (Double) -> String = { "${Repo.num(it)} ${Repo.unitLabel()}" }
                 if (individual) {
                     val t = timedWeights(r, b)
-                    Chart(t.lbs.map(Repo::weightNum), b.map { it.label }, ChartKind.DOTS, tight = true, xs = t.xs, labelXs = t.labelXs, tooltip = tip)
+                    Chart(t.lbs.map(Repo::weightNum), b.map { it.label }, ChartKind.DOTS, tight = true, xs = t.xs, labelXs = t.labelXs, tooltip = tip, band = healthyBand)
                 } else {
-                    Chart(weightSeries(r, b).map { it?.let(Repo::weightNum) }, b.map { it.label }, ChartKind.DOTS, tight = true, tooltip = tip)
+                    Chart(weightSeries(r, b).map { it?.let(Repo::weightNum) }, b.map { it.label }, ChartKind.DOTS, tight = true, tooltip = tip, band = healthyBand)
                 }
-                Legend(if (individual) "Every weighing" to W.Accent else "Daily average" to W.Accent)
+                val shown = if (individual) "Every weighing" to W.Accent else "Daily average" to W.Accent
+                if (healthyBand != null) Legend(shown, "Healthy range" to W.Green, dashedLast = false) else Legend(shown)
             }
             Spacer(Modifier.height(14.dp))
             val durations = s.durations(id)

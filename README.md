@@ -15,7 +15,7 @@ Subscriptions that pay for servers and new features are fine. But **history olde
 Meowstache is an unofficial Android app that talks to your robot and gives you:
 
 - **Full history**: week, month, year and all-time charts for weight, visits and cycles. It's kept on your phone, so it outlives the server's retention.
-- **Pet alerts**: no visit in N days, too many visits in 24 h, target weight crossed, unusual patterns, and a daily recap.
+- **Pet alerts**: no visit in N days, too many visits in 24 h, weight leaving or returning to a healthy range, unusual patterns, and a daily recap.
 - Most of the official app's screens and controls, plus backup and restore of your history.
 - A **demo mode** with fake data, so you can try it without an account.
 
