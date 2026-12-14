@@ -1199,6 +1199,23 @@ class ScreenTest {
         Repo.setWeightRange(pet.id, null)
     }
 
+    @Test fun editedWheelsSurviveNewReadingsWhileTheDialogIsOpen() {
+        Repo.setUnits("lbs"); Repo.setDecimals(1)
+        val p=petWithoutReference()
+        val yesterday=LocalDate.now().minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()+12*3_600_000
+        Repo.state.value=Repo.state.value.copy(pets=listOf(p),weights=mapOf(p.id to listOf(Reading(yesterday,12.0))),acts=emptyMap(),overrides=emptyMap())
+        show(p.name) { PetProfileScreen(it, p.id) }
+        compose.onNodeWithText("Healthy weight range").performScrollTo().performClick()
+        compose.onNodeWithTag("Lowest wheel").performTouchInput { swipeDown(durationMillis=300) }; compose.waitForIdle()
+        // A refresh brings a very different weighing while the wheels are being edited.
+        Repo.state.value=Repo.state.value.copy(weights=mapOf(p.id to listOf(Reading(yesterday,20.0))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Save").performClick()
+        val saved=Repo.local.value.weightRanges.getValue(p.id)
+        assertTrue(saved.minLbs < 11.4); assertEquals(12.6, saved.maxLbs, 0.0001) // the edited picks, not a range around 20 lbs
+        Repo.setWeightRange(p.id, null)
+    }
+
     @Test fun aZeroReferenceWeightFallsBackToYesterdaysWeight() {
         Repo.setUnits("lbs"); Repo.setDecimals(1)
         val p=Pet(JsonObject(pet.raw + ("weight" to JsonPrimitive(0))))

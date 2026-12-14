@@ -136,10 +136,12 @@ object Repo {
         val rawLocal = prefs.getString("local")
         val readLocal = rawLocal?.let { runCatching { json.decodeFromString<LocalData>(it) }.getOrNull() }
         val savedLocal = readLocal ?: LocalData()
-        // Ranges move to the pets' profiles, saved once: the profile first, so a stop in between is finished next start
-        // (migrateRanges treats a profile range equal to the old one as not yet moved). Never over unreadable saved data.
+        // Ranges move to the pets' profiles, saved once and never over unreadable saved data. Three writes, each safe to
+        // stop after: the switches go on with the old ranges kept, then the profile, then the old ranges are dropped.
+        // A restart in between redoes the move, and an alert already switched on keeps its time.
         val (migratedAlerts, migratedLocal) =
             if (rawLocal != null && readLocal == null) savedAlerts to savedLocal else migrateRanges(savedAlerts, savedLocal, nowMs())
+        if (migratedAlerts != savedAlerts) setAlerts(migratedAlerts.copy(ranges = savedAlerts.ranges, targets = savedAlerts.targets))
         local.value = migratedLocal
         if (migratedLocal != savedLocal) updateLocal { migratedLocal }
         alerts.value = migratedAlerts
