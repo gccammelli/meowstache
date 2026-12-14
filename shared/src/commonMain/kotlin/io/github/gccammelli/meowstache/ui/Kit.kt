@@ -472,7 +472,7 @@ private fun niceStep(range: Double, ticks: Int): Double {
         .firstOrNull { it >= raw } ?: raw
 }
 
-private fun axis(values: List<Double>, fromZero: Boolean, tight: Boolean): Triple<Double, Double, Double> {
+internal fun axis(values: List<Double>, fromZero: Boolean, tight: Boolean): Triple<Double, Double, Double> {
     if (values.isEmpty()) return Triple(0.0, 5.0, 1.0)
     if (tight) { // zoomed: min/max of the data +/- 10%, gridlines on round numbers inside that
         var lo = values.min() * 0.9; var hi = values.max() * 1.1
