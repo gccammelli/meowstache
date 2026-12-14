@@ -209,7 +209,12 @@ data class AlertSettings(
     val recapEnabled: Boolean = false,
     val recapHour: Int = 8,
     val robot: RobotTopics = RobotTopics(),
-)
+) {
+    /** True when some rule that the background check evaluates is on; otherwise the check skips the refresh. */
+    val anyCheckedRule: Boolean get() =
+        noVisitEnabled || tooManyEnabled || ranges.isNotEmpty() || targets.isNotEmpty() || patternsEnabled || recapEnabled ||
+            robot.usage || robot.errors || robot.updates
+}
 
 /**
  * Old single targets become a ±[WeightRange.SPREAD] range around them. The range counts from [now], so

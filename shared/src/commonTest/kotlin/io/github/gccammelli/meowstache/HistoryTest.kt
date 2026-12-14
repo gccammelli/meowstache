@@ -104,6 +104,13 @@ class HistoryTest {
         assertEquals(1, evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), late, fmt, z).size)
     }
 
+    @Test fun aRangeAloneKeepsTheBackgroundCheckRunning() {
+        assertTrue(!AlertSettings().anyCheckedRule)
+        assertTrue(AlertSettings(ranges = mapOf("a" to WeightRange(9.0, 11.0, 0))).anyCheckedRule)
+        assertTrue(AlertSettings(targets = mapOf("a" to Target(10.0, 0))).migrated(1).anyCheckedRule)
+        assertTrue(AlertSettings(robot = RobotTopics(errors = true)).anyCheckedRule)
+    }
+
     @Test fun oldTargetWeightBecomesARangeAroundIt() {
         val old = AlertSettings(targets = mapOf("a" to Target(10.0, 5), "b" to Target(8.0, 5)), ranges = mapOf("b" to WeightRange(7.0, 9.0, 1)))
         val m = old.migrated(now = 99)

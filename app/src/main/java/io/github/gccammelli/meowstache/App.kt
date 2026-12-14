@@ -37,8 +37,7 @@ class App : Application() {
 suspend fun checkAlerts(ctx: Context): Boolean {
     val s = Repo.alerts.value
     val t = s.robot
-    if (!s.noVisitEnabled && !s.tooManyEnabled && s.targets.isEmpty() && !s.patternsEnabled && !s.recapEnabled && !t.usage && !t.errors && !t.updates)
-        return true
+    if (!s.anyCheckedRule) return true
     // Full refresh: recaps and patterns need fresh activity for visit durations (incremental, so cheap).
     Repo.refresh(full = true)
     val st = Repo.state.value
