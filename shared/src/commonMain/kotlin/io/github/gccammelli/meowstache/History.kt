@@ -230,7 +230,9 @@ data class AlertSettings(
  */
 fun migrateRanges(a: AlertSettings, l: LocalData, now: Long): Pair<AlertSettings, LocalData> {
     if (a.ranges.isEmpty() && a.targets.isEmpty()) return a to l
-    val moved = (a.targets.mapValues { WeightRange.around(it.value.lbs, now) } + a.ranges) - l.weightRanges.keys
+    val legacy = a.targets.mapValues { WeightRange.around(it.value.lbs, now) } + a.ranges
+    // A profile range equal to the old one was copied by a start that stopped before saving the alerts: still moving.
+    val moved = legacy.filter { (id, r) -> l.weightRanges[id]?.let { it.minLbs == r.minLbs && it.maxLbs == r.maxLbs } ?: true }
     return a.copy(rangeAlerts = moved.mapValues { now } + a.rangeAlerts, ranges = emptyMap(), targets = emptyMap()) to
         l.copy(weightRanges = l.weightRanges + moved)
 }

@@ -639,7 +639,11 @@ class ScreenTest {
             val id = haPetId("Renamed cat")
             assertEquals("Shelter",Repo.local.value.petNotes[id]?.adoptionDetails)
             assertEquals(9.0,Repo.local.value.weightRanges.getValue(id).minLbs,0.0); assertFalse(p.id in Repo.local.value.weightRanges)
-            assertEquals(mapOf(id to 5L),Repo.alerts.value.rangeAlerts) // the range and its alert follow the new name
+            assertTrue(Repo.alerts.value.rangeAlerts.getValue(id) > 5L) // the alert follows the new name, restarting so old changes don't fire again
+            assertEquals(setOf(id),Repo.alerts.value.rangeAlerts.keys)
+            Repo.setWeightRange(id,null)
+            assertTrue(Repo.renamePet(p,"Plain cat").isSuccess) // no range or alert under the old id to carry
+            assertTrue(Repo.local.value.weightRanges.isEmpty()); assertTrue(Repo.alerts.value.rangeAlerts.isEmpty())
             Repo.setAlerts(AlertSettings())
             assertEquals(id,Repo.local.value.overrides[123])
             assertTrue(Repo.haDiagnostics("test").contains("mapped"))
@@ -1171,7 +1175,40 @@ class ScreenTest {
         val start = Repo.local.value.weightRanges.getValue(pet.id).setAt
         Repo.setWeightRange(pet.id, WeightRange(9.0, 11.0, 0))
         assertEquals(start, Repo.local.value.weightRanges.getValue(pet.id).setAt)
+        Repo.setWeightRange(pet.id, WeightRange(9.0, 12.0, 0)) // a changed bound saves
+        assertEquals(12.0, Repo.local.value.weightRanges.getValue(pet.id).maxLbs, 0.0)
         Repo.setWeightRange(pet.id, null)
+    }
+
+    @Test fun savingUntouchedWheelsInOtherUnitsKeepsTheExactRange() {
+        Repo.setUnits("kg"); Repo.setDecimals(1)
+        Repo.setWeightRange(pet.id, WeightRange(9.0, 11.0, 0))
+        val saved = Repo.local.value.weightRanges.getValue(pet.id)
+        show(pet.name) { PetProfileScreen(it, pet.id) }
+        compose.onNodeWithText("Healthy weight range").performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        assertEquals(saved, Repo.local.value.weightRanges.getValue(pet.id)) // 4.1–5.0 kg on the wheels, still exactly 9–11 lbs
+        compose.onNodeWithText("Healthy weight range").performClick()
+        compose.onNodeWithTag("Lowest wheel").performTouchInput { swipeDown(durationMillis=300) }; compose.waitForIdle()
+        compose.onNodeWithText("Save").performClick()
+        assertTrue(Repo.local.value.weightRanges.getValue(pet.id).minLbs < 9.0) // a moved wheel saves its value
+        compose.onNodeWithText("Healthy weight range").performClick()
+        compose.onNodeWithTag("Highest wheel").performTouchInput { swipeUp(durationMillis=300) }; compose.waitForIdle()
+        compose.onNodeWithText("Save").performClick()
+        assertTrue(Repo.local.value.weightRanges.getValue(pet.id).maxLbs > 11.0)
+        Repo.setWeightRange(pet.id, null)
+    }
+
+    @Test fun aZeroReferenceWeightFallsBackToYesterdaysWeight() {
+        Repo.setUnits("lbs"); Repo.setDecimals(1)
+        val p=Pet(JsonObject(pet.raw + ("weight" to JsonPrimitive(0))))
+        val yesterday=LocalDate.now().minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()+12*3_600_000
+        Repo.state.value=Repo.state.value.copy(pets=listOf(p),weights=mapOf(p.id to listOf(Reading(yesterday,12.0))),acts=emptyMap(),overrides=emptyMap())
+        show(p.name) { PetProfileScreen(it, p.id) }
+        compose.onNodeWithText("Healthy weight range").performScrollTo().performClick()
+        compose.onNodeWithText("Save").assertIsEnabled().performClick()
+        assertEquals(11.4, Repo.local.value.weightRanges.getValue(p.id).minLbs, 0.0001)
+        Repo.setWeightRange(p.id, null)
     }
 
     @Test fun weightRangeStartsAroundTheReferenceWeight() {

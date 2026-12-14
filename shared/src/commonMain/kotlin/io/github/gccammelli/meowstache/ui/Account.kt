@@ -556,6 +556,8 @@ private class WeightPick(lbs: Double) {
     var whole by mutableStateOf((start / steps).toInt())
     var frac by mutableStateOf((start % steps).toInt())
     val lbs: Double get() = (whole + frac.toDouble() / steps).let { if (kg) it / LBS_TO_KG else it }
+    /** False until a wheel moves; the unit/precision rounding of an untouched pick isn't a change. */
+    val changed: Boolean get() = whole.toLong() * steps + frac != start
     val wholeLabels = wholes.map { "$it" }
     val fracLabels = (0 until steps).map { if (steps == 100) "%02d".format(it) else "$it" }
     val onWhole: (Int) -> Unit = { whole = wholes[it] }
@@ -577,9 +579,9 @@ private fun WeightWheels(label: String, pick: WeightPick) {
 
 /** Lowest and highest healthy weight; Save stays off until the lowest is below the highest. Shown from the pet's profile. */
 @Composable
-fun RangeDialog(name: String, start: WeightRange, isSet: Boolean, onSave: (WeightRange?) -> Unit, onDismiss: () -> Unit) {
-    val low = remember(start) { WeightPick(start.minLbs) }
-    val high = remember(start) { WeightPick(start.maxLbs) }
+fun RangeDialog(name: String, petId: String, start: WeightRange, isSet: Boolean, onDismiss: () -> Unit) {
+    val low = remember { WeightPick(start.minLbs) }
+    val high = remember { WeightPick(start.maxLbs) }
     val valid = low.lbs < high.lbs
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss, containerColor = W.Card,
@@ -593,11 +595,12 @@ fun RangeDialog(name: String, start: WeightRange, isSet: Boolean, onSave: (Weigh
         },
         confirmButton = {
             androidx.compose.material3.TextButton(enabled = valid, onClick = {
-                onSave(WeightRange(low.lbs, high.lbs, start.setAt)); onDismiss()
+                // Untouched wheels keep a saved range's exact bounds (and so its start), whatever the units' rounding.
+                Repo.setWeightRange(petId, if (isSet && !low.changed && !high.changed) start else WeightRange(low.lbs, high.lbs, start.setAt)); onDismiss()
             }) { Text("Save", color = if (valid) W.Accent else W.Muted) }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = { if (isSet) onSave(null); onDismiss() }) {
+            androidx.compose.material3.TextButton(onClick = { if (isSet) Repo.setWeightRange(petId, null); onDismiss() }) {
                 Text(if (isSet) "Remove" else "Cancel", color = W.Text2)
             }
         },

@@ -703,8 +703,8 @@ fun PetProfileScreen(nav: NavHostController, id: String) {
         "personality" -> ChoiceDialog("Personality", PERSONALITIES, notes.personality.toSet(), { edit = null }, note, multi = true) { v ->
             save { it.copy(personality = PERSONALITIES.filter { t -> t in v }) }
         }
-        "range" -> RangeDialog(p.name, range ?: io.github.gccammelli.meowstache.WeightRange.around(p.referenceLbs ?: yesterdayLbs(r) ?: 10.0, 0),
-            range != null, { Repo.setWeightRange(id, it) }, { edit = null })
+        "range" -> RangeDialog(p.name, id, range ?: io.github.gccammelli.meowstache.WeightRange.around(p.referenceLbs?.takeIf { it > 0 } ?: yesterdayLbs(r) ?: 10.0, 0),
+            range != null) { edit = null }
     }
 }
 

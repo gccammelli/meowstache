@@ -77,6 +77,16 @@ class RepositoryStartupTest {
         } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }
     }
 
+    @Test fun unreadableLocalDataIsNotOverwrittenByTheRangeMove() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val legacy="""{"ranges":{"cat":{"minLbs":9.0,"maxLbs":11.0,"setAt":7}}}"""
+            val storage=boot(mapOf("alerts" to legacy,"local" to "{broken"))
+            assertEquals("{broken",storage.settings.getString("local"))
+            assertEquals(legacy,storage.settings.getString("alerts"))
+        } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }
+    }
+
     @Test fun malformedSavedPreferencesFallBackWithoutPreventingStartup() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {

@@ -141,6 +141,13 @@ class HistoryTest {
         val (m, l) = migrateRanges(old, LocalData(weightRanges = mapOf("a" to WeightRange(8.0, 10.0, 40))), 99)
         assertEquals(WeightRange(8.0, 10.0, 40), l.weightRanges.getValue("a"))
         assertEquals(mapOf("a" to 50L), m.rangeAlerts)
+        // A start that saved the profile but stopped before the alerts finishes the move next time.
+        val legacy = AlertSettings(ranges = mapOf("c" to WeightRange(7.0, 9.0, 1)))
+        val (resumed, rl) = migrateRanges(legacy, LocalData(weightRanges = mapOf("c" to WeightRange(7.0, 9.0, 1))), 99)
+        assertEquals(mapOf("c" to 99L), resumed.rangeAlerts); assertEquals(WeightRange(7.0, 9.0, 1), rl.weightRanges.getValue("c"))
+        // A profile range sharing only one bound with the old one is the owner's own: left alone.
+        val (own, _) = migrateRanges(legacy, LocalData(weightRanges = mapOf("c" to WeightRange(7.0, 10.0, 1))), 99)
+        assertTrue(own.rangeAlerts.isEmpty())
         // A profile range whose alert is off stays off.
         val (off, _) = migrateRanges(AlertSettings(ranges = mapOf("a" to WeightRange(7.0, 9.0, 1))), l, 99)
         assertTrue(off.rangeAlerts.isEmpty())
