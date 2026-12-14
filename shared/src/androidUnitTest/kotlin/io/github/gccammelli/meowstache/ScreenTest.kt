@@ -536,9 +536,9 @@ class ScreenTest {
     @Test fun notificationTargetShowsEditableWeight() {
         show("Notifications") { NotificationsScreen(it) }
         compose.onNodeWithText(pet.name).performScrollTo().performClick()
-        compose.onNodeWithText("Target weight", substring = true).assertExists()
+        compose.onNodeWithText("${pet.name}'s healthy weight range").assertExists()
         compose.onNodeWithText("Save").performClick()
-        assertTrue(Repo.alerts.value.targets.containsKey(pet.id))
+        assertTrue(Repo.alerts.value.ranges.containsKey(pet.id))
     }
 
     @Test fun backupMergesHistoryAndRejectsWrongApplicationOrFutureVersion() = runBlocking<Unit> {
@@ -1095,21 +1095,24 @@ class ScreenTest {
         } finally { field.set(Repo,original) }
     }
 
-    @Test fun targetWeightInPoundsPreservesHundredthsAndCancelDoesNotEnableATarget() {
+    @Test fun weightRangeInPoundsPreservesHundredthsAndCancelDoesNotEnableARange() {
         Repo.setUnits("lbs"); Repo.setDecimals(2)
         val p=pet
         val yesterday=LocalDate.now().minusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()+12*3_600_000
         Repo.state.value=Repo.state.value.copy(pets=listOf(p),weights=mapOf(p.id to listOf(Reading(yesterday,12.34))),acts=emptyMap(),overrides=emptyMap())
         show("Notifications") { NotificationsScreen(it) }
         compose.onNodeWithText(p.name).performScrollTo().performClick()
+        compose.onNodeWithText("Lowest").assertExists(); compose.onNodeWithText("Highest").assertExists()
         compose.onNodeWithText("Cancel").performClick()
-        assertFalse(Repo.alerts.value.targets.containsKey(p.id))
+        assertFalse(Repo.alerts.value.ranges.containsKey(p.id))
         compose.onNodeWithText(p.name).performClick()
         compose.onNodeWithText("Save").performClick()
-        assertEquals(12.34,Repo.alerts.value.targets.getValue(p.id).lbs,0.0001)
+        val saved=Repo.alerts.value.ranges.getValue(p.id)
+        assertEquals(11.72,saved.minLbs,0.0001); assertEquals(12.96,saved.maxLbs,0.0001) // 12.34 ± 5%, to the hundredth
+        compose.onNodeWithText("11.72–12.96 lbs").assertExists()
         compose.onNodeWithText(p.name).performClick()
         compose.onNodeWithText("Turn off").performClick()
-        assertFalse(Repo.alerts.value.targets.containsKey(p.id))
+        assertFalse(Repo.alerts.value.ranges.containsKey(p.id))
     }
 
     @Test fun deletedPetsAndRobotsDoNotRenderStaleDetailScreens() {

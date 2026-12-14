@@ -510,11 +510,12 @@ fun Chart(
     tight: Boolean = false, // y axis spans the data +/- 10% instead of starting at 0
     xs: List<Double>? = null, // per value: 0..1 position across the plot, for points placed by time
     labelXs: List<Double>? = null, // per label: same, when [xs] is set
+    band: Pair<Double, Double>? = null, // shaded low..high stripe (a pet's healthy weight range), in chart units
 ) {
     val tm = rememberTextMeasurer()
     var sel by remember(values) { mutableIntStateOf(values.indexOfLast { it != null }) }
     val nonNull = values.filterNotNull()
-    val (lo, hi, step) = remember(values) { axis(nonNull + listOfNotNull(average), fromZero, tight) }
+    val (lo, hi, step) = remember(values, band) { axis(nonNull + listOfNotNull(average) + listOfNotNull(band?.first, band?.second), fromZero, tight) }
     val fig = Figtree
     val labelStyle = TextStyle(color = W.Text, fontSize = 12.sp, fontFamily = fig)
     Canvas(
@@ -558,6 +559,7 @@ fun Chart(
             val lx = if (labelXs != null) left + (right - left) * labelXs[i].toFloat() else x(i)
             drawText(m, topLeft = Offset((lx - m.size.width / 2).coerceIn(0f, size.width - m.size.width), bottom + 14.dp.toPx()))
         }
+        band?.let { (low, high) -> drawRect(W.Green.copy(alpha = 0.18f), Offset(left, y(high)), Size(right - left, y(low) - y(high))) }
         val pts = values.mapIndexedNotNull { i, v -> v?.let { Offset(x(i), y(it)) } }
         when (kind) {
             ChartKind.BARS -> values.forEachIndexed { i, v ->

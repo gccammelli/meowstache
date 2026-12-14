@@ -75,8 +75,8 @@ class HistoryBoundaryTest {
             topics.copy(lowLitter=false),zone).isEmpty())
     }
 
-    @Test fun alertThresholdsExcludeFutureReadingsAndUnchangedTargetWeights() {
-        val settings=AlertSettings(noVisitEnabled=true,noVisitDays=1.0,tooManyEnabled=true,tooManyVisits=1,targets=mapOf("pet" to Target(11.0,0)))
+    @Test fun alertThresholdsExcludeFutureReadingsAndUnchangedRangeSides() {
+        val settings=AlertSettings(noVisitEnabled=true,noVisitDays=1.0,tooManyEnabled=true,tooManyVisits=1,ranges=mapOf("pet" to WeightRange(10.5,11.5,0)))
         val unchanged=listOf(Reading(now-2*oneDay,10.0),Reading(now-oneDay,10.0))
         val alerts=evaluateAlerts(now,listOf("pet" to "Mochi","absent" to "Luna"),mapOf("pet" to unchanged),settings,fmt,zone)
         assertEquals(1,alerts.size); assertTrue(alerts.single().body.endsWith("1 day."))
@@ -123,12 +123,13 @@ class HistoryBoundaryTest {
         assertTrue(detectPatterns(sparse,emptyMap(),day,zone).none { it.metric==Metric.WEIGHT })
     }
 
-    @Test fun targetCrossingsDistinguishArrivalFromAboveFromMovingAway() {
-        val settings=AlertSettings(targets=mapOf("pet" to Target(11.0,0)))
+    @Test fun rangeBoundsCountAsInsideAndJumpsAcrossTheRangeStillAlert() {
+        val settings=AlertSettings(ranges=mapOf("pet" to WeightRange(10.0,11.0,0)))
         fun notices(before: Double,after: Double)=evaluateAlerts(now,listOf("pet" to "Mochi"),
-            mapOf("pet" to listOf(Reading(now-oneDay,before),Reading(now,after))),settings,fmt,zone)
-        assertTrue(notices(12.0,10.0).single().body.endsWith("target from above."))
-        assertTrue(notices(12.0,13.0).isEmpty()); assertTrue(notices(9.0,10.0).isEmpty()); assertTrue(notices(11.0,10.0).isEmpty())
+            mapOf("pet" to listOf(Reading(now-2*oneDay,before),Reading(now-oneDay,after),Reading(now,after+5))),settings,fmt,zone) // today's reading never counts
+        assertTrue(notices(12.0,10.0).single().body.endsWith("within 10.0–11.0."))
+        assertTrue(notices(12.0,9.0).single().title.contains("below"))
+        assertTrue(notices(12.0,13.0).isEmpty()); assertTrue(notices(10.0,11.0).isEmpty()); assertTrue(notices(9.0,9.5).isEmpty())
     }
 
     @Test fun maintenanceAndOfflineRemindersNeedKnownElapsedTimeAndEnabledTopics() {

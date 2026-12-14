@@ -82,7 +82,7 @@ import io.github.gccammelli.meowstache.APP_NAME
 import io.github.gccammelli.meowstache.Brand
 import io.github.gccammelli.meowstache.LBS_TO_KG
 import io.github.gccammelli.meowstache.Repo
-import io.github.gccammelli.meowstache.Target
+import io.github.gccammelli.meowstache.WeightRange
 
 // ---------- Message Center ----------
 
@@ -509,25 +509,26 @@ fun NotificationsScreen(nav: NavHostController) {
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = W.Line)
 
-                Text("Target weight", color = W.Text, fontSize = 13.sp)
-                Text("Optional, per pet. Alerts when the daily average weight crosses the target, from below or above.",
+                Text("Healthy weight range", color = W.Text, fontSize = 13.sp)
+                Text("Optional, per pet. Alerts when the daily average weight leaves the range, and when it comes back.",
                     color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                 var editing by remember { mutableStateOf<io.github.gccammelli.meowstache.Pet?>(null) }
                 s.pets.forEach { p ->
-                    val t = a.targets[p.id]
+                    val range = a.ranges[p.id]
                     Row(Modifier.fillMaxWidth().clickable { editing = p }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(p.image, 40.dp)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(p.name, color = W.Text, fontSize = 13.sp)
                             Text("Now ${Repo.weight(yesterdayLbs(s.readings(p.id)))}", color = W.Text2, fontSize = 12.sp)
                         }
-                        Text(t?.let { Repo.weight(it.lbs) } ?: "Off", color = if (t != null) Color(0xFF2B2B2B) else W.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (t != null) W.Accent else W.Inner).padding(horizontal = 16.dp, vertical = 8.dp))
+                        Text(range?.let(::rangeLabel) ?: "Off", color = if (range != null) Color(0xFF2B2B2B) else W.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (range != null) W.Accent else W.Inner).padding(horizontal = 16.dp, vertical = 8.dp))
                     }
                 }
                 editing?.let { p ->
-                    TargetDialog(p.name, a.targets[p.id]?.lbs ?: yesterdayLbs(s.readings(p.id)), a.targets[p.id] != null, { lbs ->
-                        update(a.copy(targets = if (lbs == null) a.targets - p.id else a.targets + (p.id to Target(lbs, nowMs()))))
+                    val current = a.ranges[p.id] ?: WeightRange.around(yesterdayLbs(s.readings(p.id)) ?: 10.0, 0)
+                    RangeDialog(p.name, current, a.ranges[p.id] != null, { picked ->
+                        update(a.copy(ranges = if (picked == null) a.ranges - p.id else a.ranges + (p.id to picked.copy(setAt = nowMs()))))
                     }, { editing = null })
                 }
                 Spacer(Modifier.height(12.dp))
@@ -542,33 +543,54 @@ fun NotificationsScreen(nav: NavHostController) {
     }
 }
 
-/** Two wheels (whole number, decimals) in the user's units; decimals follow the precision setting. */
-@Composable
-private fun TargetDialog(name: String, startLbs: Double?, isSet: Boolean, onSave: (Double?) -> Unit, onDismiss: () -> Unit) {
+/** "4.3–4.8 kg": both bounds in the user's units and precision. */
+fun rangeLabel(r: WeightRange): String = "${Repo.num(Repo.weightNum(r.minLbs))}–${Repo.weight(r.maxLbs)}"
+
+/** A weight picked as two wheels (whole number, decimals) in the user's units; decimals follow the precision setting. */
+private class WeightPick(lbs: Double) {
     val kg = Repo.units.value == "kg"
-    val dec = Repo.decimals.value
-    val steps = if (dec == 2) 100 else 10
+    val steps = if (Repo.decimals.value == 2) 100 else 10
     val wholes = if (kg) (1..20).toList() else (2..45).toList()
-    val start = Repo.weightNum(startLbs ?: 10.0)
-    val startHundredths = kotlin.math.floor(start * steps + 0.5).toLong()
-    var whole by remember { mutableStateOf((startHundredths / steps).toInt().coerceIn(wholes.first(), wholes.last())) }
-    var frac by remember { mutableStateOf((startHundredths % steps).toInt()) }
+    private val start = kotlin.math.floor(Repo.weightNum(lbs) * steps + 0.5).toLong()
+        .coerceIn(wholes.first().toLong() * steps, wholes.last().toLong() * steps + steps - 1) // clamp the value, not just the whole part
+    var whole by mutableStateOf((start / steps).toInt())
+    var frac by mutableStateOf((start % steps).toInt())
+    val lbs: Double get() = (whole + frac.toDouble() / steps).let { if (kg) it / LBS_TO_KG else it }
+}
+
+@Composable
+private fun WeightWheels(label: String, pick: WeightPick) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Text(label, color = W.Text2, fontSize = 13.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Wheel(pick.wholes.map { "$it" }, pick.wholes.indexOf(pick.whole), { pick.whole = pick.wholes[it] }, Modifier.width(72.dp), rowHeight = 36.dp, visible = 3)
+            Text(".", color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Wheel((0 until pick.steps).map { if (pick.steps == 100) "%02d".format(it) else "$it" }, pick.frac, { pick.frac = it }, Modifier.width(72.dp), rowHeight = 36.dp, visible = 3)
+            Text(Repo.unitLabel(), color = W.Text2, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** Lowest and highest healthy weight; Save stays off until the lowest is below the highest. */
+@Composable
+private fun RangeDialog(name: String, start: WeightRange, isSet: Boolean, onSave: (WeightRange?) -> Unit, onDismiss: () -> Unit) {
+    val low = remember { WeightPick(start.minLbs) }
+    val high = remember { WeightPick(start.maxLbs) }
+    val valid = low.lbs < high.lbs
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss, containerColor = W.Card,
-        title = { Text("$name's target weight", color = W.Text) },
+        title = { Text("$name's healthy weight range", color = W.Text) },
         text = {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Wheel(wholes.map { "$it" }, wholes.indexOf(whole), { whole = wholes[it] }, Modifier.width(80.dp))
-                Text(".", color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Wheel((0 until steps).map { if (dec == 2) "%02d".format(it) else "$it" }, frac, { frac = it }, Modifier.width(80.dp))
-                Text(Repo.unitLabel(), color = W.Text2, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WeightWheels("Lowest", low)
+                WeightWheels("Highest", high)
+                if (!valid) Text("The lowest weight must be below the highest.", color = W.Red, fontSize = 12.sp)
             }
         },
         confirmButton = {
-            androidx.compose.material3.TextButton(onClick = {
-                val v = whole + frac.toDouble() / steps
-                onSave(if (kg) v / LBS_TO_KG else v); onDismiss()
-            }) { Text("Save", color = W.Accent) }
+            androidx.compose.material3.TextButton(enabled = valid, onClick = {
+                onSave(WeightRange(low.lbs, high.lbs, start.setAt)); onDismiss()
+            }) { Text("Save", color = if (valid) W.Accent else W.Muted) }
         },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = { if (isSet) onSave(null); onDismiss() }) {

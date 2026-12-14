@@ -87,19 +87,34 @@ class HistoryTest {
         }
     }
 
-    @Test fun targetCrossingBothWays() {
-        val now = t("2026-10-13T12:00:00")
+    @Test fun weightRangeAlertsOnLeavingAndReturning() {
+        val now = t("2026-10-14T12:00:00")
         val r = listOf(
-            Reading(t("2026-10-10T08:00:00"), 10.6), Reading(t("2026-10-11T08:00:00"), 11.1), // up through 11.0
-            Reading(t("2026-10-12T08:00:00"), 10.9), // back down
+            Reading(t("2026-10-10T08:00:00"), 10.6), Reading(t("2026-10-11T08:00:00"), 11.3), // up, out of 10.0–11.0
+            Reading(t("2026-10-12T08:00:00"), 10.9), // back in
+            Reading(t("2026-10-13T08:00:00"), 9.8), // below
         )
-        val s = AlertSettings(targets = mapOf("a" to Target(11.0, t("2026-10-01T00:00:00"))))
+        val s = AlertSettings(ranges = mapOf("a" to WeightRange(10.0, 11.0, t("2026-10-01T00:00:00"))))
         val a = evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), s, fmt, z)
-        assertEquals(2, a.size)
-        assertTrue(a[0].body.endsWith("from below.")); assertTrue(a[1].body.endsWith("from above."))
-        // Crossings before the target was set are ignored.
-        val late = s.copy(targets = mapOf("a" to Target(11.0, t("2026-10-12T00:00:00"))))
+        assertEquals(listOf("above", "back in", "below"), a.map { it.title.removePrefix("Mochi is ").substringBefore(" the") })
+        assertTrue(a[0].body.endsWith("over the 10.0–11.0 range.")); assertTrue(a[1].body.endsWith("within 10.0–11.0."))
+        assertEquals(3, a.map { it.key }.toSet().size)
+        // Changes before the range was set are ignored.
+        val late = s.copy(ranges = mapOf("a" to WeightRange(10.0, 11.0, t("2026-10-13T00:00:00"))))
         assertEquals(1, evaluateAlerts(now, listOf("a" to "Mochi"), mapOf("a" to r), late, fmt, z).size)
+    }
+
+    @Test fun oldTargetWeightBecomesARangeAroundIt() {
+        val old = AlertSettings(targets = mapOf("a" to Target(10.0, 5), "b" to Target(8.0, 5)), ranges = mapOf("b" to WeightRange(7.0, 9.0, 1)))
+        val m = old.migrated(now = 99)
+        assertTrue(m.targets.isEmpty())
+        val a = m.ranges.getValue("a")
+        assertEquals(9.5, a.minLbs, 1e-9); assertEquals(10.5, a.maxLbs, 1e-9); assertEquals(99, a.setAt)
+        assertEquals(WeightRange(7.0, 9.0, 1), m.ranges.getValue("b")) // a range already set wins
+        assertEquals(m, m.migrated(200)) // nothing left to migrate
+        // Settings saved by older versions still load.
+        val saved = kotlinx.serialization.json.Json.decodeFromString<AlertSettings>("""{"targets":{"a":{"lbs":10.0,"setAt":5}}}""")
+        assertEquals(1, saved.migrated(1).ranges.size)
     }
 
     @Test fun parsesApiTimestamps() {
