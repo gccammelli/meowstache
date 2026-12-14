@@ -515,7 +515,8 @@ fun Chart(
     val tm = rememberTextMeasurer()
     var sel by remember(values) { mutableIntStateOf(values.indexOfLast { it != null }) }
     val nonNull = values.filterNotNull()
-    val (lo, hi, step) = remember(values, band) { axis(nonNull + listOfNotNull(average) + listOfNotNull(band?.first, band?.second), fromZero, tight) }
+    val bandBounds = band?.toList().orEmpty()
+    val (lo, hi, step) = remember(values, bandBounds) { axis(nonNull + listOfNotNull(average) + bandBounds, fromZero, tight) }
     val fig = Figtree
     val labelStyle = TextStyle(color = W.Text, fontSize = 12.sp, fontFamily = fig)
     Canvas(

@@ -1132,6 +1132,17 @@ class ScreenTest {
         Repo.setAlerts(AlertSettings())
     }
 
+    @Test fun aPetWithNoWeighingsStartsItsRangeAroundTenPounds() {
+        Repo.setUnits("lbs"); Repo.setDecimals(1)
+        Repo.state.value=Repo.state.value.copy(pets=listOf(pet),weights=emptyMap(),acts=emptyMap(),overrides=emptyMap())
+        show("Notifications") { NotificationsScreen(it) }
+        compose.onNodeWithText(pet.name).performScrollTo().performClick()
+        compose.onNodeWithText("Save").performClick()
+        val saved=Repo.alerts.value.ranges.getValue(pet.id)
+        assertEquals(9.5,saved.minLbs,0.0001); assertEquals(10.5,saved.maxLbs,0.0001)
+        Repo.setAlerts(AlertSettings())
+    }
+
     @Test fun healthyRangeBandShowsOnBothWeightChartsOnlyWhenSet() {
         show("${pet.name}’s Insights") { PetInsightsScreen(it, pet.id) }
         compose.onNodeWithText("Healthy range").assertDoesNotExist()

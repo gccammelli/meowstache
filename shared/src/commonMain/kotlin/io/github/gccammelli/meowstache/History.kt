@@ -211,9 +211,10 @@ data class AlertSettings(
     val robot: RobotTopics = RobotTopics(),
 ) {
     /** True when some rule that the background check evaluates is on; otherwise the check skips the refresh. */
-    val anyCheckedRule: Boolean get() =
-        noVisitEnabled || tooManyEnabled || ranges.isNotEmpty() || targets.isNotEmpty() || patternsEnabled || recapEnabled ||
-            robot.usage || robot.errors || robot.updates
+    val anyCheckedRule: Boolean get() = listOf(
+        noVisitEnabled, tooManyEnabled, ranges.isNotEmpty(), targets.isNotEmpty(), patternsEnabled, recapEnabled,
+        robot.usage, robot.errors, robot.updates,
+    ).any { it }
 }
 
 /**

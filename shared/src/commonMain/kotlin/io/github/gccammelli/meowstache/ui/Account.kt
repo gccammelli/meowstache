@@ -557,6 +557,10 @@ private class WeightPick(lbs: Double) {
     var whole by mutableStateOf((start / steps).toInt())
     var frac by mutableStateOf((start % steps).toInt())
     val lbs: Double get() = (whole + frac.toDouble() / steps).let { if (kg) it / LBS_TO_KG else it }
+    val wholeLabels = wholes.map { "$it" }
+    val fracLabels = (0 until steps).map { if (steps == 100) "%02d".format(it) else "$it" }
+    val onWhole: (Int) -> Unit = { whole = wholes[it] }
+    val onFrac: (Int) -> Unit = { frac = it }
 }
 
 @Composable
@@ -564,10 +568,9 @@ private fun WeightWheels(label: String, pick: WeightPick) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(label, color = W.Text2, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Wheel(pick.wholes.map { "$it" }, pick.wholes.indexOf(pick.whole), { pick.whole = pick.wholes[it] },
-                Modifier.width(72.dp).testTag("$label wheel"), rowHeight = 36.dp, visible = 3)
+            Wheel(pick.wholeLabels, pick.wholes.indexOf(pick.whole), pick.onWhole, Modifier.width(72.dp).testTag("$label wheel"), rowHeight = 36.dp, visible = 3)
             Text(".", color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Wheel((0 until pick.steps).map { if (pick.steps == 100) "%02d".format(it) else "$it" }, pick.frac, { pick.frac = it }, Modifier.width(72.dp), rowHeight = 36.dp, visible = 3)
+            Wheel(pick.fracLabels, pick.frac, pick.onFrac, Modifier.width(72.dp), rowHeight = 36.dp, visible = 3)
             Text(Repo.unitLabel(), color = W.Text2, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
         }
     }
