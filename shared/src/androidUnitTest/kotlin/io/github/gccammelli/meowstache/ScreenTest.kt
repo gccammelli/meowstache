@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.*
 import org.junit.Before
@@ -658,6 +659,7 @@ class ScreenTest {
         } finally { Repo.logout(); Dispatchers.resetMain() }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     @Test fun renamingToANameStartingWithTheRobotsNameKeepsTheCatsData() = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
@@ -668,7 +670,8 @@ class ScreenTest {
             // A cat on a single robot, so the read-back name is the same on every slot.
             val cat = st.pets.first { it.haSlots().size == 1 }
             val robot = st.robots.single { it.serial == cat.haSlots().single().first }.name
-            Repo.updateLocal { it.copy(petNotes=mapOf(cat.id to PetNotes(feedingTime="Free Feeding")),weightRanges=mapOf(cat.id to WeightRange(8.0,10.0,0))) }
+            Repo.updateLocal { it.copy(petNotes=mapOf(cat.id to PetNotes(feedingTime="Free Feeding")),weightRanges=mapOf(cat.id to WeightRange(8.0,10.0,0)),
+                dismissedPatterns=setOf("${cat.id}|WEIGHT|2026-12-01","other|WEIGHT|2026-12-01")) }
             Repo.setAlerts(AlertSettings(rangeAlerts=mapOf(cat.id to 5L)))
             assertTrue(Repo.renamePet(cat,"$robot Pixel").isSuccess)
             // Home Assistant's name reads back without the robot's name, so the reload calls the cat "Pixel".
@@ -677,8 +680,33 @@ class ScreenTest {
             assertEquals("Free Feeding", Repo.local.value.petNotes[reloaded]?.feedingTime)
             assertEquals(8.0, Repo.local.value.weightRanges.getValue(reloaded).minLbs, 0.0)
             assertEquals(setOf(reloaded), Repo.alerts.value.rangeAlerts.keys)
+            assertEquals(setOf("$reloaded|WEIGHT|2026-12-01","other|WEIGHT|2026-12-01"), Repo.local.value.dismissedPatterns)
             assertFalse(cat.id in Repo.local.value.petNotes)
-            Repo.setAlerts(AlertSettings())
+            // A cat on two robots: a name starting with one robot's name would read back as two cats, so it's refused.
+            val shared = Repo.state.value.pets.first { it.haSlots().size > 1 }
+            val first = Repo.state.value.robots.first { it.serial == shared.haSlots().first().first }.name
+            val result = Repo.renamePet(shared, "$first Twin")
+            assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("split"))
+            assertTrue(Repo.state.value.pets.any { it.id == shared.id })
+            // Renamed onto another cat's id: that cat's own notes and range stay.
+            val pixel = Repo.state.value.pets.first { it.id == reloaded }
+            Repo.updateLocal { it.copy(petNotes = it.petNotes + (shared.id to PetNotes(feedingTime = "Specific Times"))) }
+            Repo.updateLocal { it.copy(weightRanges = it.weightRanges + (shared.id to WeightRange(9.0, 12.0, 0))) }
+            assertTrue(Repo.renamePet(pixel, shared.name).isSuccess)
+            assertEquals("Specific Times", Repo.local.value.petNotes[shared.id]?.feedingTime)
+            assertEquals(12.0, Repo.local.value.weightRanges.getValue(shared.id).maxLbs, 0.0)
+            assertFalse(reloaded in Repo.local.value.petNotes); assertFalse(reloaded in Repo.local.value.weightRanges)
+            // No tracker slots, or a robot that's gone: the id is the plain one for the name.
+            val orphan = Pet(buildJsonObject { put("petId", "ha-orphan"); put("name", "Orphan") })
+            Repo.updateLocal { it.copy(petNotes = it.petNotes + ("ha-orphan" to PetNotes(feedingTime = "Not Sure"))) }
+            assertTrue(Repo.renamePet(orphan, "Lost cat").isSuccess)
+            assertEquals("Not Sure", Repo.local.value.petNotes[haPetId("Lost cat")]?.feedingTime)
+            val gone = Pet(buildJsonObject { put("petId", "ha-gone"); put("name", "Gone")
+                put("haSlots", kotlinx.serialization.json.buildJsonArray { add(buildJsonObject { put("robot", "no-such-robot"); put("slot", 1); put("entities", kotlinx.serialization.json.JsonArray(emptyList())) }) }) })
+            Repo.updateLocal { it.copy(petNotes = it.petNotes + ("ha-gone" to PetNotes(feedingTime = "Not Sure"))) }
+            assertTrue(Repo.renamePet(gone, "Far cat").isSuccess)
+            assertEquals("Not Sure", Repo.local.value.petNotes[haPetId("Far cat")]?.feedingTime)
+            Repo.setAlerts(AlertSettings()); Repo.updateLocal { LocalData() }
         } finally { Repo.logout(); Dispatchers.resetMain() }
     }
 

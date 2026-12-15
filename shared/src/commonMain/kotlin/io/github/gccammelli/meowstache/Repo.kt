@@ -670,26 +670,38 @@ object Repo {
     suspend fun setTrackerWeight(pet: Pet, lbs: Double) = local { ha().setTrackerWeight(pet, lbs) }
     suspend fun resetTracker(pet: Pet) = local { ha().resetTracker(pet) }
 
-    /** Renames the cat in Home Assistant; its history, notes, range and alert here follow it to its new id. */
-    suspend fun renamePet(pet: Pet, name: String): Result<Unit> =
-        local { ha().renamePet(pet, name) }.onSuccess { movePetData(pet.id, renamedId(pet, name)) }
-
     /**
-     * The id the reload gave the renamed cat: the pet now on one of its tracker slots. It can differ from
-     * `haPetId(name)`, since the name is read back the way [haCatName] reads it (a leading robot name is dropped).
+     * Renames the cat in Home Assistant; its history, notes, range and alert here follow it to its new id. Refused
+     * when the name would read back differently on the cat's robots (it starts with one robot's name), which would
+     * split the cat in two.
      */
-    private fun renamedId(pet: Pet, name: String): String {
-        val slots = pet.haSlots().map { it.first to it.second }.toSet()
-        return state.value.pets.firstOrNull { p -> p.haSlots().any { (it.first to it.second) in slots } }?.id ?: haPetId(name)
+    suspend fun renamePet(pet: Pet, name: String): Result<Unit> {
+        val ids = renamedIds(pet, name)
+        if (ids.size > 1) return Result.failure(ApiException("A name starting with a robot's name would split ${pet.name} in two: pick another name"))
+        return local {
+            ha().renamePet(pet, name)
+            movePetData(pet.id, ids.singleOrNull() ?: haPetId(name))
+        }
     }
 
+    /**
+     * The ids the reload will give the renamed cat, one per robot it uses: its weight sensor is named "<name> Weight"
+     * and read back the way [haCatName] reads it, which drops a leading robot name ("Robbie Pixel" on Robbie is "Pixel").
+     */
+    private fun renamedIds(pet: Pet, name: String): Set<String> = pet.haSlots().map { (robot, slot, _) ->
+        haPetId(haCatName("$name Weight", state.value.robots.firstOrNull { it.serial == robot }?.name.orEmpty(), slot))
+    }.toSet()
+
+    /** Moves a pet's local data to its new id; data the new id already has (another cat's) is kept. */
     private suspend fun movePetData(old: String, new: String) {
         if (old != new) {
             state.update { st -> st.copy(weights = st.weights - old + (new to merge(st.weights[new], st.weights[old].orEmpty()))) }
-            val rangeMoves = old in local.value.weightRanges
-            updateLocal { l -> l.copy(petNotes = l.petNotes[old]?.let { l.petNotes - old + (new to it) } ?: l.petNotes,
+            fun <V> Map<String, V>.moved() = if (new in this) this - old else this[old]?.let { this - old + (new to it) } ?: this
+            val rangeMoves = old in local.value.weightRanges && new !in local.value.weightRanges
+            updateLocal { l -> l.copy(petNotes = l.petNotes.moved(),
                 overrides = l.overrides.mapValues { (_, p) -> if (p == old) new else p },
-                weightRanges = l.weightRanges[old]?.let { l.weightRanges - old + (new to it) } ?: l.weightRanges) }
+                weightRanges = l.weightRanges.moved(),
+                dismissedPatterns = l.dismissedPatterns.map { if (it.startsWith("$old|")) new + it.removePrefix(old) else it }.toSet()) }
             // A moved range brings its own switch (bounds and consent stay together); an alert on restarts from now under
             // the new id, since sent keys carry the old id and older changes would fire again. Without a moved range the
             // new id keeps its own range and switch.
