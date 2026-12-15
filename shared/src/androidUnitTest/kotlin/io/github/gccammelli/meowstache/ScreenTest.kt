@@ -691,11 +691,16 @@ class ScreenTest {
             // Renamed onto another cat's id: that cat's own notes and range stay.
             val pixel = Repo.state.value.pets.first { it.id == reloaded }
             Repo.updateLocal { it.copy(petNotes = it.petNotes + (shared.id to PetNotes(feedingTime = "Specific Times"))) }
-            Repo.updateLocal { it.copy(weightRanges = it.weightRanges + (shared.id to WeightRange(9.0, 12.0, 0))) }
+            Repo.updateLocal { it.copy(weightRanges = it.weightRanges + (shared.id to WeightRange(9.0, 12.0, 0)),
+                dismissedPatterns = setOf("$reloaded|VISITS|2026-12-02")) }
+            Repo.setAlerts(AlertSettings(rangeAlerts = mapOf(shared.id to 5L)))
             assertTrue(Repo.renamePet(pixel, shared.name).isSuccess)
             assertEquals("Specific Times", Repo.local.value.petNotes[shared.id]?.feedingTime)
             assertEquals(12.0, Repo.local.value.weightRanges.getValue(shared.id).maxLbs, 0.0)
             assertFalse(reloaded in Repo.local.value.petNotes); assertFalse(reloaded in Repo.local.value.weightRanges)
+            // That cat's switch restarts (the merged weighings don't replay), and the renamed cat's dismissals don't hide its patterns.
+            assertTrue(Repo.alerts.value.rangeAlerts.getValue(shared.id) > 5L)
+            assertTrue(Repo.local.value.dismissedPatterns.isEmpty())
             // No tracker slots, or a robot that's gone: the id is the plain one for the name.
             val orphan = Pet(buildJsonObject { put("petId", "ha-orphan"); put("name", "Orphan") })
             Repo.updateLocal { it.copy(petNotes = it.petNotes + ("ha-orphan" to PetNotes(feedingTime = "Not Sure"))) }

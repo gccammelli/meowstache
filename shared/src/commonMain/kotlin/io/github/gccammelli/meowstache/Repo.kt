@@ -656,11 +656,13 @@ object Repo {
     // ---------- local mode only: what the ESPHome firmware adds over the cloud ----------
 
     /** Runs a Home Assistant change, then reloads what it touched. */
-    private suspend fun local(block: suspend () -> Unit): Result<Unit> = runCatching {
+    /** Runs [block] against Home Assistant, waits a moment and refreshes, then runs [after] on the fresh state. */
+    private suspend fun local(after: suspend () -> Unit = {}, block: suspend () -> Unit): Result<Unit> = runCatching {
         if (!localMode) throw ApiException("Only with the ESPHome firmware (local mode)")
         block()
         kotlinx.coroutines.delay(1000)
         refresh(full = false)
+        after()
     }
 
     /** A switch or button of the firmware, e.g. ("switch.auto_cycle", "turn_on"). */
@@ -678,10 +680,13 @@ object Repo {
     suspend fun renamePet(pet: Pet, name: String): Result<Unit> {
         val ids = renamedIds(pet, name)
         if (ids.size > 1) return Result.failure(ApiException("A name starting with a robot's name would split ${pet.name} in two: pick another name"))
-        return local {
-            ha().renamePet(pet, name)
-            movePetData(pet.id, ids.singleOrNull() ?: haPetId(name))
-        }
+        val predicted = ids.singleOrNull() ?: haPetId(name)
+        val others = state.value.pets.map { it.id }.toSet() - pet.id // a rename onto one of these merges two cats
+        val slots = pet.haSlots().map { it.first to it.second }.toSet()
+        return local(after = {
+            val new = renamedPetId(state.value, pet.id, slots, predicted)
+            movePetData(pet.id, new, collides = new in others)
+        }) { ha().renamePet(pet, name) }
     }
 
     /**
@@ -692,8 +697,12 @@ object Repo {
         haPetId(haCatName("$name Weight", state.value.robots.firstOrNull { it.serial == robot }?.name.orEmpty(), slot))
     }.toSet()
 
-    /** Moves a pet's local data to its new id; data the new id already has (another cat's) is kept. */
-    private suspend fun movePetData(old: String, new: String) {
+    /**
+     * Moves a pet's local data to its new id. When the new id is another cat's ([collides]), the two become one pet:
+     * that cat's notes, range and dismissed patterns stay, and its alert restarts from now, so weighings brought over
+     * from the renamed cat never replay old changes under it.
+     */
+    private suspend fun movePetData(old: String, new: String, collides: Boolean) {
         if (old != new) {
             state.update { st -> st.copy(weights = st.weights - old + (new to merge(st.weights[new], st.weights[old].orEmpty()))) }
             fun <V> Map<String, V>.moved() = if (new in this) this - old else this[old]?.let { this - old + (new to it) } ?: this
@@ -701,13 +710,14 @@ object Repo {
             updateLocal { l -> l.copy(petNotes = l.petNotes.moved(),
                 overrides = l.overrides.mapValues { (_, p) -> if (p == old) new else p },
                 weightRanges = l.weightRanges.moved(),
-                dismissedPatterns = l.dismissedPatterns.map { if (it.startsWith("$old|")) new + it.removePrefix(old) else it }.toSet()) }
+                dismissedPatterns = if (collides) l.dismissedPatterns.filterNot { it.startsWith("$old|") }.toSet()
+                    else l.dismissedPatterns.map { if (it.startsWith("$old|")) new + it.removePrefix(old) else it }.toSet()) }
             // A moved range brings its own switch (bounds and consent stay together); an alert on restarts from now under
-            // the new id, since sent keys carry the old id and older changes would fire again. Without a moved range the
-            // new id keeps its own range and switch.
+            // the new id, since sent keys carry the old id and older changes would fire again. A range kept on the new
+            // id keeps its switch, restarted from now if it is on.
             val a = alerts.value
             val ra = if (rangeMoves) a.rangeAlerts - old - new + (if (old in a.rangeAlerts) mapOf(new to nowMs()) else emptyMap())
-                else a.rangeAlerts - old
+                else a.rangeAlerts - old + (if (new in a.rangeAlerts) mapOf(new to nowMs()) else emptyMap())
             if (ra != a.rangeAlerts) setAlerts(a.copy(rangeAlerts = ra))
             saveCache()
         }

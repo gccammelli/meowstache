@@ -253,4 +253,19 @@ class LocalModeTest {
         assertEquals("switch.lr3_night_light" to "turn_off", haCommand(robot, "nightLightModeOff", null).let { it.third.s("entity_id") to it.second })
         assertEquals("switch.lr3_panel_lockout", haCommand(robot, "keyPadLockOutOn", null).third.s("entity_id"))
     }
+
+    @Test fun aRenamedCatsIdIsConfirmedAgainstTheReload() {
+        fun cat(id: String, robot: String, slot: Int) = Pet(kotlinx.serialization.json.buildJsonObject {
+            put("petId", kotlinx.serialization.json.JsonPrimitive(id))
+            put("haSlots", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.buildJsonObject {
+                put("robot", kotlinx.serialization.json.JsonPrimitive(robot)); put("slot", kotlinx.serialization.json.JsonPrimitive(slot)) }) })
+        })
+        val slots = setOf("robbie" to 1)
+        // The reload has the cat under a new id: that one wins over the prediction (e.g. a robot renamed in HA meanwhile).
+        assertEquals("ha-robbie-pixel", renamedPetId(AppState(pets = listOf(cat("ha-robbie-pixel", "robbie", 1), cat("ha-luna", "robbie", 2))), "ha-mochi", slots, "ha-pixel"))
+        // Still the old name, no pet on those slots, or a failed refresh: the prediction.
+        assertEquals("ha-pixel", renamedPetId(AppState(pets = listOf(cat("ha-mochi", "robbie", 1))), "ha-mochi", slots, "ha-pixel"))
+        assertEquals("ha-pixel", renamedPetId(AppState(pets = listOf(cat("ha-luna", "robbie", 2))), "ha-mochi", slots, "ha-pixel"))
+        assertEquals("ha-pixel", renamedPetId(AppState(pets = listOf(cat("ha-other", "robbie", 1)), error = "offline"), "ha-mochi", slots, "ha-pixel"))
+    }
 }
