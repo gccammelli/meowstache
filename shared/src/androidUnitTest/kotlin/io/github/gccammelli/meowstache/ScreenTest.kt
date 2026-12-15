@@ -732,6 +732,17 @@ class ScreenTest {
             assertTrue(Repo.renaming); assertFalse(second.isCompleted) // the second still runs: checks stay paused
             assertTrue(second.await().isSuccess)
             assertFalse(Repo.renaming)
+            // Two queued renames of the same cat object, the second onto a name the first one created: the second works
+            // from the cat as the first left it, and sees that name as taken.
+            val again = Repo.state.value.pets.first { it.id == haPetId("First") }
+            Repo.updateLocal { it.copy(petNotes = mapOf(again.id to PetNotes(feedingTime = "Not Sure")), dismissedPatterns = setOf("${again.id}|VISITS|2026-12-03")) }
+            val third = async { Repo.renamePet(again, "Third") }
+            val fourth = async { Repo.renamePet(again, "Fourth") }
+            assertTrue(third.await().isSuccess); assertTrue(fourth.await().isSuccess)
+            assertEquals("Not Sure", Repo.local.value.petNotes[haPetId("Fourth")]?.feedingTime)
+            assertEquals(setOf("${haPetId("Fourth")}|VISITS|2026-12-03"), Repo.local.value.dismissedPatterns)
+            assertEquals(setOf(haPetId("Fourth"), haPetId("Second")), Repo.state.value.pets.map { it.id }.toSet())
+            Repo.updateLocal { LocalData() }
             // Home Assistant rejects a rename onto another cat's name: that cat's alert and the renamed cat's data stay.
             val target = Repo.state.value.pets.first()
             val robot = target.haSlots().first().first

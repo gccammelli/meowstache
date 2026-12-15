@@ -678,18 +678,21 @@ object Repo {
      * split the cat in two.
      */
     suspend fun renamePet(pet: Pet, name: String): Result<Unit> {
-        val ids = renamedIds(pet, name)
-        if (ids.size > 1) return Result.failure(ApiException("A name starting with a robot's name would split ${pet.name} in two: pick another name"))
-        val predicted = ids.singleOrNull() ?: haPetId(name)
-        val others = state.value.pets.map { it.id }.toSet() - pet.id // a rename onto one of these merges two cats
         val slots = pet.haSlots().map { it.first to it.second }.toSet()
         // One rename at a time, and until its data has moved background checks skip their evaluation: the reload may
         // put the renamed cat's weighings under another cat's id before that cat's alert is restarted.
         return renameLock.withLock {
+            // Read after waiting for an earlier rename: the cat as it is now (found by its tracker slots), and the
+            // other cats now, so a queued rename never works from what the earlier one changed.
+            val cat = state.value.pets.firstOrNull { p -> p.haSlots().any { (it.first to it.second) in slots } } ?: pet
+            val ids = renamedIds(cat, name)
+            if (ids.size > 1) return@withLock Result.failure(ApiException("A name starting with a robot's name would split ${cat.name} in two: pick another name"))
+            val predicted = ids.singleOrNull() ?: haPetId(name)
+            val others = state.value.pets.map { it.id }.toSet() - cat.id // a rename onto one of these merges two cats
             local(after = {
-                val new = renamedPetId(state.value, pet.id, slots, predicted)
-                movePetData(pet.id, new, collides = new in others)
-            }) { ha().renamePet(pet, name) }
+                val new = renamedPetId(state.value, cat.id, slots, predicted)
+                movePetData(cat.id, new, collides = new in others)
+            }) { ha().renamePet(cat, name) }
         }
     }
 
