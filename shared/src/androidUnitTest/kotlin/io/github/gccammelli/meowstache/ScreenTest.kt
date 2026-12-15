@@ -658,6 +658,30 @@ class ScreenTest {
         } finally { Repo.logout(); Dispatchers.resetMain() }
     }
 
+    @Test fun renamingToANameStartingWithTheRobotsNameKeepsTheCatsData() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            Repo.setMode(false)
+            assertTrue(Repo.renamePet(Pet(JsonObject(mapOf("petId" to JsonPrimitive("cloud-cat")))),"Anything").isFailure) // only local mode renames
+            Repo.setMode(true); Repo.startDemo(); Repo.refresh()
+            val st = Repo.state.value
+            // A cat on a single robot, so the read-back name is the same on every slot.
+            val cat = st.pets.first { it.haSlots().size == 1 }
+            val robot = st.robots.single { it.serial == cat.haSlots().single().first }.name
+            Repo.updateLocal { it.copy(petNotes=mapOf(cat.id to PetNotes(feedingTime="Free Feeding")),weightRanges=mapOf(cat.id to WeightRange(8.0,10.0,0))) }
+            Repo.setAlerts(AlertSettings(rangeAlerts=mapOf(cat.id to 5L)))
+            assertTrue(Repo.renamePet(cat,"$robot Pixel").isSuccess)
+            // Home Assistant's name reads back without the robot's name, so the reload calls the cat "Pixel".
+            val reloaded = Repo.state.value.pets.single { p -> p.haSlots().any { it in cat.haSlots() } }.id
+            assertEquals(haPetId("Pixel"), reloaded)
+            assertEquals("Free Feeding", Repo.local.value.petNotes[reloaded]?.feedingTime)
+            assertEquals(8.0, Repo.local.value.weightRanges.getValue(reloaded).minLbs, 0.0)
+            assertEquals(setOf(reloaded), Repo.alerts.value.rangeAlerts.keys)
+            assertFalse(cat.id in Repo.local.value.petNotes)
+            Repo.setAlerts(AlertSettings())
+        } finally { Repo.logout(); Dispatchers.resetMain() }
+    }
+
     private fun localHome() {
         val snap = runBlocking { LocalHa(FakeHomeAssistant()).load(nowMs()-365L*86_400_000) }
         Repo.setMode(true)

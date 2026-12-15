@@ -670,10 +670,20 @@ object Repo {
     suspend fun setTrackerWeight(pet: Pet, lbs: Double) = local { ha().setTrackerWeight(pet, lbs) }
     suspend fun resetTracker(pet: Pet) = local { ha().resetTracker(pet) }
 
-    /** Renames the cat in Home Assistant; its history and notes here follow it to the new name. */
-    suspend fun renamePet(pet: Pet, name: String) = local {
-        ha().renamePet(pet, name)
-        val old = pet.id; val new = haPetId(name)
+    /** Renames the cat in Home Assistant; its history, notes, range and alert here follow it to its new id. */
+    suspend fun renamePet(pet: Pet, name: String): Result<Unit> =
+        local { ha().renamePet(pet, name) }.onSuccess { movePetData(pet.id, renamedId(pet, name)) }
+
+    /**
+     * The id the reload gave the renamed cat: the pet now on one of its tracker slots. It can differ from
+     * `haPetId(name)`, since the name is read back the way [haCatName] reads it (a leading robot name is dropped).
+     */
+    private fun renamedId(pet: Pet, name: String): String {
+        val slots = pet.haSlots().map { it.first to it.second }.toSet()
+        return state.value.pets.firstOrNull { p -> p.haSlots().any { (it.first to it.second) in slots } }?.id ?: haPetId(name)
+    }
+
+    private suspend fun movePetData(old: String, new: String) {
         if (old != new) {
             state.update { st -> st.copy(weights = st.weights - old + (new to merge(st.weights[new], st.weights[old].orEmpty()))) }
             val rangeMoves = old in local.value.weightRanges
