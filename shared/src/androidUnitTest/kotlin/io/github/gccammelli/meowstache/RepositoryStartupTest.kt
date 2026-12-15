@@ -57,11 +57,43 @@ class RepositoryStartupTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
             val storage=boot(mapOf("alerts" to """{"targets":{"cat":{"lbs":10.0,"setAt":5}}}"""))
-            val range=Repo.alerts.value.ranges.getValue("cat")
+            val range=Repo.local.value.weightRanges.getValue("cat")
             assertEquals(9.5,range.minLbs,1e-9); assertEquals(10.5,range.maxLbs,1e-9)
-            assertTrue(Repo.alerts.value.targets.isEmpty())
+            assertTrue(Repo.alerts.value.targets.isEmpty()); assertTrue("cat" in Repo.alerts.value.rangeAlerts)
             val saved=json.decodeFromString<AlertSettings>(storage.settings.getString("alerts")!!)
             assertEquals(Repo.alerts.value,saved)
+            assertEquals(Repo.local.value,json.decodeFromString<LocalData>(storage.settings.getString("local")!!))
+        } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }
+    }
+
+    @Test fun rangesSavedBy121MoveToThePetProfileWithTheirAlertOn() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val storage=boot(mapOf("alerts" to """{"ranges":{"cat":{"minLbs":9.0,"maxLbs":11.0,"setAt":7}}}"""))
+            assertEquals(WeightRange(9.0,11.0,7),Repo.local.value.weightRanges.getValue("cat"))
+            assertTrue(Repo.alerts.value.rangeAlerts.getValue("cat") > 7L) // its alert counts from the upgrade, no burst of old ones
+            assertTrue(Repo.alerts.value.ranges.isEmpty())
+            assertEquals(Repo.alerts.value,json.decodeFromString<AlertSettings>(storage.settings.getString("alerts")!!))
+        } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }
+    }
+
+    @Test fun aRangeMoveStoppedAfterItsFirstWriteFinishesWithTheAlertOn() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try { // what the first write leaves: the switch on, the old range still in the alert settings, nothing on the profile
+            val storage=boot(mapOf("alerts" to """{"rangeAlerts":{"cat":50},"ranges":{"cat":{"minLbs":9.0,"maxLbs":11.0,"setAt":7}}}"""))
+            assertEquals(WeightRange(9.0,11.0,7),Repo.local.value.weightRanges.getValue("cat"))
+            assertEquals(mapOf("cat" to 50L),Repo.alerts.value.rangeAlerts); assertTrue(Repo.alerts.value.ranges.isEmpty())
+            assertEquals(Repo.alerts.value,json.decodeFromString<AlertSettings>(storage.settings.getString("alerts")!!))
+        } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }
+    }
+
+    @Test fun unreadableLocalDataIsNotOverwrittenByTheRangeMove() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val legacy="""{"ranges":{"cat":{"minLbs":9.0,"maxLbs":11.0,"setAt":7}}}"""
+            val storage=boot(mapOf("alerts" to legacy,"local" to "{broken"))
+            assertEquals("{broken",storage.settings.getString("local"))
+            assertEquals(legacy,storage.settings.getString("alerts"))
         } finally { stop(); Repo.logout(); apiField.set(Repo,null); Dispatchers.resetMain() }
     }
 

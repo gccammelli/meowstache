@@ -35,13 +35,10 @@ class App : Application() {
 
 /** One alert check: refresh (incremental), evaluate every rule, post what's new. False if the refresh failed. */
 suspend fun checkAlerts(ctx: Context): Boolean {
-    val s = Repo.alerts.value
-    val t = s.robot
-    if (!s.anyCheckedRule) return true
+    if (!Repo.alerts.value.anyCheckedRule) return true
     // Full refresh: recaps and patterns need fresh activity for visit durations (incremental, so cheap).
-    Repo.refresh(full = true)
-    val st = Repo.state.value
-    if (st.error != null) return false
+    val (st, s) = refreshForAlerts { Repo.refresh(full = true) } ?: return false
+    val t = s.robot
     val alerts = allAlerts(st, s).toMutableList()
     if (t.updates && Repo.firmwareCheckDue()) for (r in st.robots) {
         val latest = Repo.latestFirmware(r) ?: continue

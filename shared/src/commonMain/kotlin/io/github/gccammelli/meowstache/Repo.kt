@@ -74,6 +74,7 @@ data class LocalData(
     val petNotes: Map<String, PetNotes> = emptyMap(),
     val overrides: Map<Long, String> = emptyMap(), // weight reading time → pet id ("" = unassigned)
     val dismissedPatterns: Set<String> = emptySet(), // Pattern.key(petId) the owner dismissed from the Patterns card
+    val weightRanges: Map<String, WeightRange> = emptyMap(), // pet id → healthy weight range, set on the pet's profile
 )
 
 /**
@@ -132,9 +133,19 @@ object Repo {
         showBlogs.value = prefs.getBoolean("showBlogs", false)
         showUnavailable.value = prefs.getBoolean("showUnavailable", true)
         val savedAlerts = prefs.getString("alerts")?.let { runCatching { json.decodeFromString<AlertSettings>(it) }.getOrNull() } ?: AlertSettings()
-        alerts.value = savedAlerts.migrated(nowMs())
-        if (alerts.value != savedAlerts) setAlerts(alerts.value) // target weight → range, saved once
-        local.value = prefs.getString("local")?.let { runCatching { json.decodeFromString<LocalData>(it) }.getOrNull() } ?: LocalData()
+        val rawLocal = prefs.getString("local")
+        val readLocal = rawLocal?.let { runCatching { json.decodeFromString<LocalData>(it) }.getOrNull() }
+        val savedLocal = readLocal ?: LocalData()
+        // Ranges move to the pets' profiles, saved once and never over unreadable saved data. Three writes, each safe to
+        // stop after: the switches go on with the old ranges kept, then the profile, then the old ranges are dropped.
+        // A restart in between redoes the move, and an alert already switched on keeps its time.
+        val (migratedAlerts, migratedLocal) =
+            if (rawLocal != null && readLocal == null) savedAlerts to savedLocal else migrateRanges(savedAlerts, savedLocal, nowMs())
+        if (migratedAlerts != savedAlerts) setAlerts(migratedAlerts.copy(ranges = savedAlerts.ranges, targets = savedAlerts.targets))
+        local.value = migratedLocal
+        if (migratedLocal != savedLocal) updateLocal { migratedLocal }
+        alerts.value = migratedAlerts
+        if (migratedAlerts != savedAlerts) setAlerts(migratedAlerts)
         state.update { it.copy(overrides = local.value.overrides) }
         messages.value = prefs.getString("messages")?.let { runCatching { json.decodeFromString<List<Message>>(it) }.getOrNull() }.orEmpty()
         // A new weighing (live updates, a refresh) looks for its clip, which the camera saves a little later.
@@ -317,7 +328,7 @@ object Repo {
         updateLocal { c -> // what's already on this phone wins
             c.copy(region = c.region.ifBlank { l.region }, litter = l.litter + c.litter, scoopsBase = l.scoopsBase + c.scoopsBase,
                 filterAt = l.filterAt + c.filterAt, petNotes = l.petNotes + c.petNotes, overrides = l.overrides + c.overrides,
-                dismissedPatterns = l.dismissedPatterns + c.dismissedPatterns)
+                dismissedPatterns = l.dismissedPatterns + c.dismissedPatterns, weightRanges = l.weightRanges + c.weightRanges)
         }
         saveCache()
         state.value.acts.values.sumOf { a -> a.count { it.value == "catWeight" } }
@@ -341,6 +352,21 @@ object Repo {
         local.value = f(local.value)
         prefs.putString("local", json.encodeToString(local.value))
         state.update { it.copy(overrides = local.value.overrides) }
+    }
+    /**
+     * Sets a pet's healthy weight range, or with null removes it and its out-of-range alert. A changed range counts
+     * from now; saving the same bounds again keeps the old start, so it can't swallow a change not yet alerted.
+     */
+    fun setWeightRange(petId: String, r: WeightRange?) {
+        // The alert goes first, so a removal stopped half-way never leaves a switch that a re-added range would turn back on.
+        if (r == null && petId in alerts.value.rangeAlerts) setAlerts(alerts.value.copy(rangeAlerts = alerts.value.rangeAlerts - petId))
+        updateLocal {
+            it.copy(weightRanges = when {
+                r == null -> it.weightRanges - petId
+                it.weightRanges[petId]?.copy(setAt = r.setAt) == r -> it.weightRanges // same bounds
+                else -> it.weightRanges + (petId to r.copy(setAt = nowMs()))
+            })
+        }
     }
     fun reassign(ts: Long, petId: String) = updateLocal { it.copy(overrides = it.overrides + (ts to petId)) }
     /** The key a weight override uses for an activity "catWeight" row: the matching reading's time, or an existing override's. */
@@ -650,8 +676,17 @@ object Repo {
         val old = pet.id; val new = haPetId(name)
         if (old != new) {
             state.update { st -> st.copy(weights = st.weights - old + (new to merge(st.weights[new], st.weights[old].orEmpty()))) }
+            val rangeMoves = old in local.value.weightRanges
             updateLocal { l -> l.copy(petNotes = l.petNotes[old]?.let { l.petNotes - old + (new to it) } ?: l.petNotes,
-                overrides = l.overrides.mapValues { (_, p) -> if (p == old) new else p }) }
+                overrides = l.overrides.mapValues { (_, p) -> if (p == old) new else p },
+                weightRanges = l.weightRanges[old]?.let { l.weightRanges - old + (new to it) } ?: l.weightRanges) }
+            // A moved range brings its own switch (bounds and consent stay together); an alert on restarts from now under
+            // the new id, since sent keys carry the old id and older changes would fire again. Without a moved range the
+            // new id keeps its own range and switch.
+            val a = alerts.value
+            val ra = if (rangeMoves) a.rangeAlerts - old - new + (if (old in a.rangeAlerts) mapOf(new to nowMs()) else emptyMap())
+                else a.rangeAlerts - old
+            if (ra != a.rangeAlerts) setAlerts(a.copy(rangeAlerts = ra))
             saveCache()
         }
     }
