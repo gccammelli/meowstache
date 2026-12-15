@@ -683,23 +683,20 @@ object Repo {
         val predicted = ids.singleOrNull() ?: haPetId(name)
         val others = state.value.pets.map { it.id }.toSet() - pet.id // a rename onto one of these merges two cats
         val slots = pet.haSlots().map { it.first to it.second }.toSet()
-        // Merging into another cat: restart its alert before Home Assistant renames anything, so a background check
-        // running while the reload brings the renamed cat's weighings under that id never uses the old cutoff.
-        if (predicted in others) restartRangeAlert(predicted)
-        // Until the data has moved, background checks skip their evaluation: the reload may put the renamed cat's
-        // weighings under an id whose alert hasn't been restarted yet (one the prediction didn't foresee).
-        renaming = true
-        try {
-            return local(after = {
+        // One rename at a time, and until its data has moved background checks skip their evaluation: the reload may
+        // put the renamed cat's weighings under another cat's id before that cat's alert is restarted.
+        return renameLock.withLock {
+            local(after = {
                 val new = renamedPetId(state.value, pet.id, slots, predicted)
                 movePetData(pet.id, new, collides = new in others)
             }) { ha().renamePet(pet, name) }
-        } finally { renaming = false }
+        }
     }
 
-    /** True while a rename moves a cat's data; [refreshForAlerts] evaluates nothing then. */
-    @kotlin.concurrent.Volatile var renaming = false
-        internal set
+    private val renameLock = kotlinx.coroutines.sync.Mutex()
+
+    /** True while a rename (or one waiting for it) moves a cat's data; [refreshForAlerts] evaluates nothing then. */
+    val renaming: Boolean get() = renameLock.isLocked
 
     /**
      * The ids the reload will give the renamed cat, one per robot it uses: its weight sensor is named "<name> Weight"
@@ -708,12 +705,6 @@ object Repo {
     private fun renamedIds(pet: Pet, name: String): Set<String> = pet.haSlots().map { (robot, slot, _) ->
         haPetId(haCatName("$name Weight", state.value.robots.firstOrNull { it.serial == robot }?.name.orEmpty(), slot))
     }.toSet()
-
-    /** Restarts [id]'s range alert from now if it is on (an alert that is off stays off). */
-    private fun restartRangeAlert(id: String) {
-        val now = nowMs()
-        setAlerts(alerts.value.let { a -> a.copy(rangeAlerts = a.rangeAlerts.mapValues { (k, v) -> if (k == id) now else v }) })
-    }
 
     /**
      * Moves a pet's local data to its new id. When the new id is another cat's ([collides]), the two become one pet:

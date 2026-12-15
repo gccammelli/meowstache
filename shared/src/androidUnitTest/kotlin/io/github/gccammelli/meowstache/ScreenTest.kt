@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.JsonObject
@@ -716,6 +717,24 @@ class ScreenTest {
         } finally { Repo.logout(); Dispatchers.resetMain() }
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun overlappingRenamesKeepBackgroundChecksPausedUntilTheLastEnds() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            Repo.setMode(true); Repo.startDemo(); Repo.refresh()
+            val (one, two) = Repo.state.value.pets.take(2)
+            assertFalse(Repo.renaming)
+            val first = async { Repo.renamePet(one, "First") }
+            val second = async { Repo.renamePet(two, "Second") }
+            runCurrent()
+            assertTrue(Repo.renaming); assertNull(refreshForAlerts {})
+            first.await()
+            assertTrue(Repo.renaming); assertFalse(second.isCompleted) // the second still runs: checks stay paused
+            assertTrue(second.await().isSuccess)
+            assertFalse(Repo.renaming)
+        } finally { Repo.logout(); Dispatchers.resetMain() }
+    }
+
     private fun localHome() {
         val snap = runBlocking { LocalHa(FakeHomeAssistant()).load(nowMs()-365L*86_400_000) }
         Repo.setMode(true)
@@ -1290,9 +1309,6 @@ class ScreenTest {
         // The switch turned off while the refresh runs: nothing about the range is reported.
         val off=refreshForAlerts { Repo.setAlerts(AlertSettings()) }!!
         assertTrue(allAlerts(off.first, off.second).none { it.key.startsWith("range:") })
-        // Nor while a rename is moving a cat's data.
-        Repo.renaming = true
-        try { assertNull(refreshForAlerts {}) } finally { Repo.renaming = false }
         // A failed refresh evaluates nothing.
         assertNull(refreshForAlerts { Repo.state.value=Repo.state.value.copy(error="offline") })
         Repo.state.value=Repo.state.value.copy(error=null); Repo.setWeightRange(pet.id, null)
