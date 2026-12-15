@@ -693,8 +693,9 @@ class ScreenTest {
             Repo.updateLocal { it.copy(petNotes = it.petNotes + (shared.id to PetNotes(feedingTime = "Specific Times"))) }
             Repo.updateLocal { it.copy(weightRanges = it.weightRanges + (shared.id to WeightRange(9.0, 12.0, 0)),
                 dismissedPatterns = setOf("$reloaded|VISITS|2026-12-02")) }
-            Repo.setAlerts(AlertSettings(rangeAlerts = mapOf(shared.id to 5L)))
+            Repo.setAlerts(AlertSettings(rangeAlerts = mapOf(shared.id to 5L, "another-cat" to 3L)))
             assertTrue(Repo.renamePet(pixel, shared.name).isSuccess)
+            assertEquals(3L, Repo.alerts.value.rangeAlerts["another-cat"]) // other cats' switches are untouched
             assertEquals("Specific Times", Repo.local.value.petNotes[shared.id]?.feedingTime)
             assertEquals(12.0, Repo.local.value.weightRanges.getValue(shared.id).maxLbs, 0.0)
             assertFalse(reloaded in Repo.local.value.petNotes); assertFalse(reloaded in Repo.local.value.weightRanges)
