@@ -742,6 +742,15 @@ class ScreenTest {
             assertEquals("Not Sure", Repo.local.value.petNotes[haPetId("Fourth")]?.feedingTime)
             assertEquals(setOf("${haPetId("Fourth")}|VISITS|2026-12-03"), Repo.local.value.dismissedPatterns)
             assertEquals(setOf(haPetId("Fourth"), haPetId("Second")), Repo.state.value.pets.map { it.id }.toSet())
+            // Two different cats queued onto the same new name: the second sees the first's result as another cat, so
+            // its dismissals are dropped and the first's stay.
+            val (a1, b1) = haPetId("Fourth") to haPetId("Second")
+            Repo.updateLocal { it.copy(dismissedPatterns = setOf("$a1|VISITS|2026-12-03", "$b1|WEIGHT|2026-12-04")) }
+            val pets = Repo.state.value.pets
+            val toPixel = async { Repo.renamePet(pets.first { it.id == a1 }, "Pixel") }
+            val alsoPixel = async { Repo.renamePet(pets.first { it.id == b1 }, "Pixel") }
+            assertTrue(toPixel.await().isSuccess); assertTrue(alsoPixel.await().isSuccess)
+            assertEquals(setOf("${haPetId("Pixel")}|VISITS|2026-12-03"), Repo.local.value.dismissedPatterns)
             Repo.updateLocal { LocalData() }
             // Home Assistant rejects a rename onto another cat's name: that cat's alert and the renamed cat's data stay.
             val target = Repo.state.value.pets.first()
