@@ -20,12 +20,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.datetime.LocalDate
 import org.junit.Assert.*
 import org.junit.Before
@@ -655,6 +657,114 @@ class ScreenTest {
             assertTrue(Repo.haDiagnostics("test").contains("mapped"))
             assertTrue(Repo.latestFirmware(r)!!.contains("ESPHome"))
             assertTrue(Repo.triggerFirmwareUpdate(r).isFailure)
+        } finally { Repo.logout(); Dispatchers.resetMain() }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun renamingToANameStartingWithTheRobotsNameKeepsTheCatsData() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            Repo.setMode(false)
+            assertTrue(Repo.renamePet(Pet(JsonObject(mapOf("petId" to JsonPrimitive("cloud-cat")))),"Anything").isFailure) // only local mode renames
+            Repo.setMode(true); Repo.startDemo(); Repo.refresh()
+            val st = Repo.state.value
+            // A cat on a single robot, so the read-back name is the same on every slot.
+            val cat = st.pets.first { it.haSlots().size == 1 }
+            val robot = st.robots.single { it.serial == cat.haSlots().single().first }.name
+            Repo.updateLocal { it.copy(petNotes=mapOf(cat.id to PetNotes(feedingTime="Free Feeding")),weightRanges=mapOf(cat.id to WeightRange(8.0,10.0,0)),
+                dismissedPatterns=setOf("${cat.id}|WEIGHT|2026-12-01","other|WEIGHT|2026-12-01")) }
+            Repo.setAlerts(AlertSettings(rangeAlerts=mapOf(cat.id to 5L)))
+            assertTrue(Repo.renamePet(cat,"$robot Pixel").isSuccess)
+            // Home Assistant's name reads back without the robot's name, so the reload calls the cat "Pixel".
+            val reloaded = Repo.state.value.pets.single { p -> p.haSlots().any { it in cat.haSlots() } }.id
+            assertEquals(haPetId("Pixel"), reloaded)
+            assertEquals("Free Feeding", Repo.local.value.petNotes[reloaded]?.feedingTime)
+            assertEquals(8.0, Repo.local.value.weightRanges.getValue(reloaded).minLbs, 0.0)
+            assertEquals(setOf(reloaded), Repo.alerts.value.rangeAlerts.keys)
+            assertEquals(setOf("$reloaded|WEIGHT|2026-12-01","other|WEIGHT|2026-12-01"), Repo.local.value.dismissedPatterns)
+            assertFalse(cat.id in Repo.local.value.petNotes)
+            // A cat on two robots: a name starting with one robot's name would read back as two cats, so it's refused.
+            val shared = Repo.state.value.pets.first { it.haSlots().size > 1 }
+            val first = Repo.state.value.robots.first { it.serial == shared.haSlots().first().first }.name
+            val result = Repo.renamePet(shared, "$first Twin")
+            assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("split"))
+            assertTrue(Repo.state.value.pets.any { it.id == shared.id })
+            // Renamed onto another cat's id: that cat's own notes and range stay.
+            val pixel = Repo.state.value.pets.first { it.id == reloaded }
+            Repo.updateLocal { it.copy(petNotes = it.petNotes + (shared.id to PetNotes(feedingTime = "Specific Times"))) }
+            Repo.updateLocal { it.copy(weightRanges = it.weightRanges + (shared.id to WeightRange(9.0, 12.0, 0)),
+                dismissedPatterns = setOf("$reloaded|VISITS|2026-12-02")) }
+            Repo.setAlerts(AlertSettings(rangeAlerts = mapOf(shared.id to 5L, "another-cat" to 3L)))
+            assertTrue(Repo.renamePet(pixel, shared.name).isSuccess)
+            assertEquals(3L, Repo.alerts.value.rangeAlerts["another-cat"]) // other cats' switches are untouched
+            assertEquals("Specific Times", Repo.local.value.petNotes[shared.id]?.feedingTime)
+            assertEquals(12.0, Repo.local.value.weightRanges.getValue(shared.id).maxLbs, 0.0)
+            assertFalse(reloaded in Repo.local.value.petNotes); assertFalse(reloaded in Repo.local.value.weightRanges)
+            // That cat's switch restarts (the merged weighings don't replay), and the renamed cat's dismissals don't hide its patterns.
+            assertTrue(Repo.alerts.value.rangeAlerts.getValue(shared.id) > 5L)
+            assertTrue(Repo.local.value.dismissedPatterns.isEmpty())
+            // No tracker slots, or a robot that's gone: the id is the plain one for the name.
+            val orphan = Pet(buildJsonObject { put("petId", "ha-orphan"); put("name", "Orphan") })
+            Repo.updateLocal { it.copy(petNotes = it.petNotes + ("ha-orphan" to PetNotes(feedingTime = "Not Sure"))) }
+            assertTrue(Repo.renamePet(orphan, "Lost cat").isSuccess)
+            assertEquals("Not Sure", Repo.local.value.petNotes[haPetId("Lost cat")]?.feedingTime)
+            val gone = Pet(buildJsonObject { put("petId", "ha-gone"); put("name", "Gone")
+                put("haSlots", kotlinx.serialization.json.buildJsonArray { add(buildJsonObject { put("robot", "no-such-robot"); put("slot", 1); put("entities", kotlinx.serialization.json.JsonArray(emptyList())) }) }) })
+            Repo.updateLocal { it.copy(petNotes = it.petNotes + ("ha-gone" to PetNotes(feedingTime = "Not Sure"))) }
+            assertTrue(Repo.renamePet(gone, "Far cat").isSuccess)
+            assertEquals("Not Sure", Repo.local.value.petNotes[haPetId("Far cat")]?.feedingTime)
+            Repo.setAlerts(AlertSettings()); Repo.updateLocal { LocalData() }
+        } finally { Repo.logout(); Dispatchers.resetMain() }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun overlappingRenamesKeepBackgroundChecksPausedUntilTheLastEnds() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        try {
+            Repo.setMode(true); Repo.startDemo(); Repo.refresh()
+            val (one, two) = Repo.state.value.pets.take(2)
+            assertFalse(Repo.renaming)
+            val first = async { Repo.renamePet(one, "First") }
+            val second = async { Repo.renamePet(two, "Second") }
+            runCurrent()
+            assertTrue(Repo.renaming); assertNull(refreshForAlerts {})
+            first.await()
+            assertTrue(Repo.renaming); assertFalse(second.isCompleted) // the second still runs: checks stay paused
+            assertTrue(second.await().isSuccess)
+            assertFalse(Repo.renaming)
+            // Two queued renames of the same cat object, the second onto a name the first one created: the second works
+            // from the cat as the first left it, and sees that name as taken.
+            val again = Repo.state.value.pets.first { it.id == haPetId("First") }
+            Repo.updateLocal { it.copy(petNotes = mapOf(again.id to PetNotes(feedingTime = "Not Sure")), dismissedPatterns = setOf("${again.id}|VISITS|2026-12-03")) }
+            val third = async { Repo.renamePet(again, "Third") }
+            val fourth = async { Repo.renamePet(again, "Fourth") }
+            assertTrue(third.await().isSuccess); assertTrue(fourth.await().isSuccess)
+            assertEquals("Not Sure", Repo.local.value.petNotes[haPetId("Fourth")]?.feedingTime)
+            assertEquals(setOf("${haPetId("Fourth")}|VISITS|2026-12-03"), Repo.local.value.dismissedPatterns)
+            assertEquals(setOf(haPetId("Fourth"), haPetId("Second")), Repo.state.value.pets.map { it.id }.toSet())
+            // Two different cats queued onto the same new name: the second sees the first's result as another cat, so
+            // its dismissals are dropped and the first's stay.
+            val (a1, b1) = haPetId("Fourth") to haPetId("Second")
+            Repo.updateLocal { it.copy(dismissedPatterns = setOf("$a1|VISITS|2026-12-03", "$b1|WEIGHT|2026-12-04")) }
+            val pets = Repo.state.value.pets
+            val toPixel = async { Repo.renamePet(pets.first { it.id == a1 }, "Pixel") }
+            val alsoPixel = async { Repo.renamePet(pets.first { it.id == b1 }, "Pixel") }
+            assertTrue(toPixel.await().isSuccess); assertTrue(alsoPixel.await().isSuccess)
+            assertEquals(setOf("${haPetId("Pixel")}|VISITS|2026-12-03"), Repo.local.value.dismissedPatterns)
+            Repo.updateLocal { LocalData() }
+            // Home Assistant rejects a rename onto another cat's name: that cat's alert and the renamed cat's data stay.
+            val target = Repo.state.value.pets.first()
+            val robot = target.haSlots().first().first
+            val broken = Pet(buildJsonObject { put("petId", "ha-broken"); put("name", "Broken")
+                put("haSlots", kotlinx.serialization.json.buildJsonArray { add(buildJsonObject { put("robot", robot); put("slot", 9)
+                    put("entities", kotlinx.serialization.json.buildJsonArray { add(JsonPrimitive("sensor.no_such_cat_9_weight")) }) }) }) })
+            Repo.updateLocal { it.copy(petNotes = mapOf("ha-broken" to PetNotes(feedingTime = "Not Sure"))) }
+            Repo.setAlerts(AlertSettings(rangeAlerts = mapOf(target.id to 5L)))
+            assertTrue(Repo.renamePet(broken, target.name).isFailure)
+            assertEquals(mapOf(target.id to 5L), Repo.alerts.value.rangeAlerts)
+            assertEquals("Not Sure", Repo.local.value.petNotes["ha-broken"]?.feedingTime)
+            assertFalse(Repo.renaming)
+            Repo.setAlerts(AlertSettings()); Repo.updateLocal { LocalData() }
         } finally { Repo.logout(); Dispatchers.resetMain() }
     }
 

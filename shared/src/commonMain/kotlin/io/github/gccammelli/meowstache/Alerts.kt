@@ -5,12 +5,14 @@ import kotlinx.datetime.LocalTime
 
 /**
  * The background check's refresh, then the state and alert settings to evaluate, both read after it so a switch
- * changed during the refresh is used together with the ranges [allAlerts] reads. Null when the refresh failed.
+ * changed during the refresh is used together with the ranges [allAlerts] reads. Null when the refresh failed or a
+ * rename is moving a cat's data.
  */
 suspend fun refreshForAlerts(refresh: suspend () -> Unit): Pair<AppState, AlertSettings>? {
     refresh()
     val st = Repo.state.value
-    return if (st.error != null) null else st to Repo.alerts.value
+    // A rename moving a cat's data: try again on the next check rather than evaluate a half-moved state.
+    return if (st.error != null || Repo.renaming) null else st to Repo.alerts.value
 }
 
 /** Every alert rule: the original pet alerts plus the premium-style recap and pattern alerts. */

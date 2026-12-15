@@ -1,0 +1,1 @@
+The healthy weight range is now set on the pet's profile, under the reference weight, and saved in backups. Notifications has a per-pet switch to be told when a pet's weight leaves the range. Ranges from 1.2.1 move over with their alert on. Local mode: renaming a cat keeps its notes, history and range.

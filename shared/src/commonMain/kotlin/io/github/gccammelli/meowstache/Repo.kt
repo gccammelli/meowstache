@@ -656,11 +656,13 @@ object Repo {
     // ---------- local mode only: what the ESPHome firmware adds over the cloud ----------
 
     /** Runs a Home Assistant change, then reloads what it touched. */
-    private suspend fun local(block: suspend () -> Unit): Result<Unit> = runCatching {
+    /** Runs [block] against Home Assistant, waits a moment and refreshes, then runs [after] on the fresh state. */
+    private suspend fun local(after: suspend () -> Unit = {}, block: suspend () -> Unit): Result<Unit> = runCatching {
         if (!localMode) throw ApiException("Only with the ESPHome firmware (local mode)")
         block()
         kotlinx.coroutines.delay(1000)
         refresh(full = false)
+        after()
     }
 
     /** A switch or button of the firmware, e.g. ("switch.auto_cycle", "turn_on"). */
@@ -670,22 +672,64 @@ object Repo {
     suspend fun setTrackerWeight(pet: Pet, lbs: Double) = local { ha().setTrackerWeight(pet, lbs) }
     suspend fun resetTracker(pet: Pet) = local { ha().resetTracker(pet) }
 
-    /** Renames the cat in Home Assistant; its history and notes here follow it to the new name. */
-    suspend fun renamePet(pet: Pet, name: String) = local {
-        ha().renamePet(pet, name)
-        val old = pet.id; val new = haPetId(name)
+    /**
+     * Renames the cat in Home Assistant; its history, notes, range and alert here follow it to its new id. Refused
+     * when the name would read back differently on the cat's robots (it starts with one robot's name), which would
+     * split the cat in two.
+     */
+    suspend fun renamePet(pet: Pet, name: String): Result<Unit> {
+        val slots = pet.haSlots().map { it.first to it.second }.toSet()
+        // One rename at a time, and until its data has moved background checks skip their evaluation: the reload may
+        // put the renamed cat's weighings under another cat's id before that cat's alert is restarted.
+        return renameLock.withLock {
+            // Read after waiting for an earlier rename: the cat as it is now (found by its tracker slots), and the
+            // other cats now, so a queued rename never works from what the earlier one changed.
+            val cat = state.value.pets.firstOrNull { p -> p.haSlots().any { (it.first to it.second) in slots } } ?: pet
+            val ids = renamedIds(cat, name)
+            if (ids.size > 1) return@withLock Result.failure(ApiException("A name starting with a robot's name would split ${cat.name} in two: pick another name"))
+            val predicted = ids.singleOrNull() ?: haPetId(name)
+            val others = state.value.pets.map { it.id }.toSet() - cat.id // a rename onto one of these merges two cats
+            local(after = {
+                val new = renamedPetId(state.value, cat.id, slots, predicted)
+                movePetData(cat.id, new, collides = new in others)
+            }) { ha().renamePet(cat, name) }
+        }
+    }
+
+    private val renameLock = kotlinx.coroutines.sync.Mutex()
+
+    /** True while a rename (or one waiting for it) moves a cat's data; [refreshForAlerts] evaluates nothing then. */
+    val renaming: Boolean get() = renameLock.isLocked
+
+    /**
+     * The ids the reload will give the renamed cat, one per robot it uses: its weight sensor is named "<name> Weight"
+     * and read back the way [haCatName] reads it, which drops a leading robot name ("Robbie Pixel" on Robbie is "Pixel").
+     */
+    private fun renamedIds(pet: Pet, name: String): Set<String> = pet.haSlots().map { (robot, slot, _) ->
+        haPetId(haCatName("$name Weight", state.value.robots.firstOrNull { it.serial == robot }?.name.orEmpty(), slot))
+    }.toSet()
+
+    /**
+     * Moves a pet's local data to its new id. When the new id is another cat's ([collides]), the two become one pet:
+     * that cat's notes, range and dismissed patterns stay, and its alert restarts from now, so weighings brought over
+     * from the renamed cat never replay old changes under it.
+     */
+    private suspend fun movePetData(old: String, new: String, collides: Boolean) {
         if (old != new) {
             state.update { st -> st.copy(weights = st.weights - old + (new to merge(st.weights[new], st.weights[old].orEmpty()))) }
-            val rangeMoves = old in local.value.weightRanges
-            updateLocal { l -> l.copy(petNotes = l.petNotes[old]?.let { l.petNotes - old + (new to it) } ?: l.petNotes,
+            fun <V> Map<String, V>.moved() = if (new in this) this - old else this[old]?.let { this - old + (new to it) } ?: this
+            val rangeMoves = old in local.value.weightRanges && new !in local.value.weightRanges
+            updateLocal { l -> l.copy(petNotes = l.petNotes.moved(),
                 overrides = l.overrides.mapValues { (_, p) -> if (p == old) new else p },
-                weightRanges = l.weightRanges[old]?.let { l.weightRanges - old + (new to it) } ?: l.weightRanges) }
+                weightRanges = l.weightRanges.moved(),
+                dismissedPatterns = if (collides) l.dismissedPatterns.filterNot { it.startsWith("$old|") }.toSet()
+                    else l.dismissedPatterns.map { if (it.startsWith("$old|")) new + it.removePrefix(old) else it }.toSet()) }
             // A moved range brings its own switch (bounds and consent stay together); an alert on restarts from now under
-            // the new id, since sent keys carry the old id and older changes would fire again. Without a moved range the
-            // new id keeps its own range and switch.
+            // the new id, since sent keys carry the old id and older changes would fire again. A range kept on the new
+            // id keeps its switch, restarted from now if it is on.
             val a = alerts.value
             val ra = if (rangeMoves) a.rangeAlerts - old - new + (if (old in a.rangeAlerts) mapOf(new to nowMs()) else emptyMap())
-                else a.rangeAlerts - old
+                else a.rangeAlerts - old + (if (new in a.rangeAlerts) mapOf(new to nowMs()) else emptyMap())
             if (ra != a.rangeAlerts) setAlerts(a.copy(rangeAlerts = ra))
             saveCache()
         }

@@ -555,6 +555,16 @@ private fun renameEntity(entityId: String, slot: Int, cat: String, enable: Boole
     if (enable) put("disabled_by", kotlinx.serialization.json.JsonNull)
 }
 
+/**
+ * The renamed cat's id, confirmed against the reload: the pet now on one of its [slots] (robot id, slot). When the
+ * refresh failed or still shows the [old] id, [predicted] (worked out from the robot names before the rename).
+ */
+fun renamedPetId(st: AppState, old: String, slots: Set<Pair<String, Int>>, predicted: String): String {
+    if (st.error != null) return predicted
+    val reloaded = st.pets.firstOrNull { p -> p.haSlots().any { (it.first to it.second) in slots } }?.id
+    return reloaded?.takeIf { it != old } ?: predicted
+}
+
 /** (robot id, slot, entities) for each robot the cat uses. */
 fun Pet.haSlots(): List<Triple<String, Int, List<String>>> = raw.a("haSlots").map { o ->
     Triple(o.s("robot").orEmpty(), o.i("slot") ?: 0, (o["entities"] as? JsonArray).orEmpty().mapNotNull { it.str() })
