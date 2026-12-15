@@ -732,6 +732,19 @@ class ScreenTest {
             assertTrue(Repo.renaming); assertFalse(second.isCompleted) // the second still runs: checks stay paused
             assertTrue(second.await().isSuccess)
             assertFalse(Repo.renaming)
+            // Home Assistant rejects a rename onto another cat's name: that cat's alert and the renamed cat's data stay.
+            val target = Repo.state.value.pets.first()
+            val robot = target.haSlots().first().first
+            val broken = Pet(buildJsonObject { put("petId", "ha-broken"); put("name", "Broken")
+                put("haSlots", kotlinx.serialization.json.buildJsonArray { add(buildJsonObject { put("robot", robot); put("slot", 9)
+                    put("entities", kotlinx.serialization.json.buildJsonArray { add(JsonPrimitive("sensor.no_such_cat_9_weight")) }) }) }) })
+            Repo.updateLocal { it.copy(petNotes = mapOf("ha-broken" to PetNotes(feedingTime = "Not Sure"))) }
+            Repo.setAlerts(AlertSettings(rangeAlerts = mapOf(target.id to 5L)))
+            assertTrue(Repo.renamePet(broken, target.name).isFailure)
+            assertEquals(mapOf(target.id to 5L), Repo.alerts.value.rangeAlerts)
+            assertEquals("Not Sure", Repo.local.value.petNotes["ha-broken"]?.feedingTime)
+            assertFalse(Repo.renaming)
+            Repo.setAlerts(AlertSettings()); Repo.updateLocal { LocalData() }
         } finally { Repo.logout(); Dispatchers.resetMain() }
     }
 
