@@ -686,11 +686,20 @@ object Repo {
         // Merging into another cat: restart its alert before Home Assistant renames anything, so a background check
         // running while the reload brings the renamed cat's weighings under that id never uses the old cutoff.
         if (predicted in others) restartRangeAlert(predicted)
-        return local(after = {
-            val new = renamedPetId(state.value, pet.id, slots, predicted)
-            movePetData(pet.id, new, collides = new in others)
-        }) { ha().renamePet(pet, name) }
+        // Until the data has moved, background checks skip their evaluation: the reload may put the renamed cat's
+        // weighings under an id whose alert hasn't been restarted yet (one the prediction didn't foresee).
+        renaming = true
+        try {
+            return local(after = {
+                val new = renamedPetId(state.value, pet.id, slots, predicted)
+                movePetData(pet.id, new, collides = new in others)
+            }) { ha().renamePet(pet, name) }
+        } finally { renaming = false }
     }
+
+    /** True while a rename moves a cat's data; [refreshForAlerts] evaluates nothing then. */
+    @kotlin.concurrent.Volatile var renaming = false
+        internal set
 
     /**
      * The ids the reload will give the renamed cat, one per robot it uses: its weight sensor is named "<name> Weight"

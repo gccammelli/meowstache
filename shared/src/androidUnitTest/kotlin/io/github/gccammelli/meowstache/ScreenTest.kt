@@ -1290,6 +1290,9 @@ class ScreenTest {
         // The switch turned off while the refresh runs: nothing about the range is reported.
         val off=refreshForAlerts { Repo.setAlerts(AlertSettings()) }!!
         assertTrue(allAlerts(off.first, off.second).none { it.key.startsWith("range:") })
+        // Nor while a rename is moving a cat's data.
+        Repo.renaming = true
+        try { assertNull(refreshForAlerts {}) } finally { Repo.renaming = false }
         // A failed refresh evaluates nothing.
         assertNull(refreshForAlerts { Repo.state.value=Repo.state.value.copy(error="offline") })
         Repo.state.value=Repo.state.value.copy(error=null); Repo.setWeightRange(pet.id, null)
