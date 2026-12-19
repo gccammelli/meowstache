@@ -33,7 +33,7 @@ No Litter-Robot? Tap **Try the demo** on the welcome screen to explore the app w
 [![Download Android APK](https://img.shields.io/badge/Download-Android_APK-3DDC84?logo=android&logoColor=white)](https://github.com/gccammelli/meowstache/releases/latest/download/meowstache.apk)
 [![Download iPhone IPA](https://img.shields.io/badge/Download-iPhone_IPA-000000?logo=apple&logoColor=white)](https://github.com/gccammelli/meowstache/releases/latest/download/meowstache.ipa)
 
-**[Download the latest APK](https://github.com/gccammelli/meowstache/releases/latest/download/meowstache.apk)** (or browse [all releases](https://github.com/gccammelli/meowstache/releases)). An F-Droid listing is on its way. Note that the F-Droid build is signed by F-Droid, so you can't update between the two: pick one.
+**[Download the latest APK](https://github.com/gccammelli/meowstache/releases/latest/download/meowstache.apk)** (or browse [all releases](https://github.com/gccammelli/meowstache/releases)). Also on [F-Droid](https://f-droid.org/packages/io.github.gccammelli.meowstache/), which can lag a few days behind. Note that the F-Droid build is signed by F-Droid, so you can't update between the two: pick one.
 
 ### iOS
 
