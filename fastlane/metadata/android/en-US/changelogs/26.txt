@@ -1,0 +1,1 @@
+New notification: Cat Detected, an opt-in topic under Robot Usage that tells you as soon as the robot detects a cat, the start of a visit. Turn on Instant Notifications to get it within seconds.
