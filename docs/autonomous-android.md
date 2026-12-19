@@ -10,7 +10,7 @@ For a new release it:
 1. Downloads the tagged source, records its SHA-256, extracts its entity inventory
    and declared ESPHome compiler version, and reports additions/removals and
    upstream breaking changes.
-2. Advances the mock pin and Android beta version. Codex inspects the source,
+2. Advances the mock pin and Android beta version. An OpenCode agent inspects the source,
    adapts the local-mode implementation, adds regression tests and writes
    `docs/upstream-lr4.md` with migration instructions and feature coverage.
 3. Passes the candidate patch to a fresh runner. The trusted validator rejects
@@ -22,7 +22,7 @@ For a new release it:
    tests discovery, pets, controls, sleep schedules and tracker management over
    HTTP/WebSocket. Android emulator tests exercise onboarding, local demo,
    devices, history, pets, and a light-setting command/readback through the UI.
-5. Gets a separate Codex review, then creates a verified PR against `main`.
+5. Gets a separate OpenCode review, then creates a verified PR against `main`.
 6. The X1 gate downloads the already-built test APK without executing candidate
    build code locally, runs it on at least two connected Android phones, and
    merges only the non-networking, non-UI tier when every gate passes. It then
