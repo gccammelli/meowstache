@@ -58,6 +58,21 @@ fi
             self.assertIn('--method POST', scripts)
         self.assertNotIn('comment', DRAIN['jobs']['queue']['steps'][0]['run'])
 
+    def test_repair_runs_on_opencode_only(self):
+        jobs = AGENT['jobs']
+        self.assertNotIn('repair_codex', jobs)
+        self.assertNotIn('codex-action', yaml.safe_dump(AGENT))
+        agent = jobs['repair_opencode']
+        self.assertEqual(agent['needs'], 'intake')
+        self.assertTrue(all('if' not in step for step in agent['steps']))
+        self.assertEqual(jobs['repair']['needs'], ['intake', 'repair_opencode'])
+        candidate = '${{ needs.repair_opencode.outputs.candidate }}'
+        self.assertEqual(jobs['repair']['outputs']['candidate'], candidate)
+        gate = jobs['repair']['steps'][0]
+        self.assertEqual(gate['env']['ANSWER'], candidate)
+        self.assertIn('test -n "$ANSWER"', gate['run'])
+        self.assertIn('exit 1', gate['run'])
+
     def run_labels(self, event, labels):
         step = DRAIN['jobs']['labels']['steps'][0]
         with tempfile.TemporaryDirectory() as directory:
