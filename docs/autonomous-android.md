@@ -51,9 +51,8 @@ version (`X.Y.Z-betaN`); a stable release is a `vX.Y.Z` tag.
 
 In repository Settings → Secrets and variables → Actions:
 
-- Add `OPENAI_API_KEY` for Codex repair and review calls. GitHub-hosted Codex
-  Actions use API billing; the desktop subscription is not their credential.
-  Use a dedicated API project with an appropriate budget/usage limit.
+- Add `OPENCODE_API_KEY` (OpenCode Go) for the repair and review agents.
+  No OpenAI key is needed.
 - Retain the existing `BETA_KEYSTORE_BASE64` secret for preview signing. Stable
   tags continue to use the existing release-keystore secrets.
 - Allow GitHub Actions to create pull requests. The workflow requests only the
