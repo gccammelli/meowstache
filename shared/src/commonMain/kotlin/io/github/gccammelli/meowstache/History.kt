@@ -246,6 +246,7 @@ data class RobotTopics(
     val lowLitter: Boolean = true,
     val cycleComplete: Boolean = false,
     val cycleInterrupted: Boolean = false,
+    val catDetected: Boolean = false, // not an official-app topic: fires as soon as a cat is detected, the start of a visit
     val visits: Boolean = false, // not an official-app topic: a summary after each cat visit (GitHub #1)
     val maintenance: Boolean = true,
     val errors: Boolean = false,
@@ -284,6 +285,7 @@ fun robotAlerts(now: Long, r: RobotSnapshot, t: RobotTopics, zone: ZoneId = Zone
         if (t.drawerFull) ev("DFIFullFlagOn", "drawer", "Waste drawer full", "$n's waste drawer is full. Empty it so cleaning cycles keep running.")
         if (t.cycleComplete) ev("robotCycleStatusIdle", "cycle", "Clean cycle complete", "$n finished a clean cycle.")
         if (t.cycleInterrupted) ev("robotCycleStateCatDetect", "interrupted", "Clean cycle interrupted", "$n paused a clean cycle because a cat was detected.")
+        if (t.catDetected) ev("robotStatusCatDetect", "detect", "Cat detected", "A cat just went into $n.")
         // One summary per visit, as soon as the cat is weighed. Its length is only known at the next clean cycle
         // (after the robot's cycle delay), so it's added then by quietly updating the same notification.
         if (t.visits) r.visits.filter { now - it.ts in 0 until 6 * 3_600_000L }.forEach { v ->

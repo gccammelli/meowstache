@@ -234,6 +234,15 @@ class HistoryTest {
         assertEquals(listOf("Time for a deep clean"), later.map { it.title })
     }
 
+    @Test fun catDetectedFiresOnDetectionWhenOptedIn() {
+        val now = t("2026-10-13T08:00:00")
+        val r = RobotSnapshot("S1", "Robbie", online = true, lastSeen = now, litterState = "OPTIMAL", setup = null,
+            acts = listOf(Act(now - 60_000, "robotStatusCatDetect"), Act(now - 7 * 3_600_000L, "robotStatusCatDetect")))
+        assertTrue(robotAlerts(now, r, RobotTopics(usage = true), z).isEmpty())
+        val on = robotAlerts(now, r, RobotTopics(usage = true, catDetected = true), z)
+        assertEquals(listOf("Cat detected"), on.map { it.title }) // the 7 h old one is outside the window
+    }
+
     @Test fun demoDataIsPlausible() {
         val now = t("2026-10-13T08:00:00")
         val st = demoState(now, z)

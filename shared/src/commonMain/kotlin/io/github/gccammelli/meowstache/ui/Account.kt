@@ -458,7 +458,8 @@ fun NotificationsScreen(nav: NavHostController) {
                     Toggle("Cat Visit Summary", t.visits, enabled = t.usage,
                         info = { info = "Cat Visit Summary" to "As soon as the cat is weighed: which cat and its weight. How long it stayed is added to the same notification once the clean cycle starts: the robot doesn't log when a cat leaves, so $APP_NAME works it out from that cycle and its wait timer." }) { v -> topics { it.copy(visits = v) } }
                     Toggle("Maintenance Tips", t.maintenance, enabled = t.usage) { v -> topics { it.copy(maintenance = v) } }
-                    Toggle("Cat Detected In Drawer", false, enabled = false, na = true)
+                    Toggle("Cat Detected", t.catDetected, enabled = t.usage,
+                        info = { info = "Cat Detected" to "As soon as the robot detects a cat, the start of a visit. Turn on Instant Notifications to get it within seconds; otherwise it arrives with the next 30-minute check." }) { v -> topics { it.copy(catDetected = v) } }
                     Toggle("Hopper Enabled", false, enabled = false, na = true)
                 }
                 Toggle("Errors", t.errors, info = { info = "Errors" to "Robot faults from the activity log (bonnet removed, cat sensor or globe motor fault, battery backup) and the robot going offline for 1 or 24 hours." }) { v -> topics { it.copy(errors = v) } }
