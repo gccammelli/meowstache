@@ -1134,7 +1134,7 @@ class ScreenTest {
             }).performClick()
         }
         val before=Repo.alerts.value.robot
-        for(label in listOf("Drawer full","Low Litter","Clean Cycle Complete","Clean Cycle Interrupted","Cat Visit Summary","Maintenance Tips")) {
+        for(label in listOf("Drawer full","Low Litter","Clean Cycle Complete","Clean Cycle Interrupted","Cat Detected","Cat Visit Summary","Maintenance Tips")) {
             compose.onNodeWithText(label).performScrollTo()
             val bounds=compose.onNodeWithText(label).fetchSemanticsNode().boundsInRoot
             compose.onNode(isToggleable() and SemanticsMatcher("Switch for $label") { node ->
@@ -1144,9 +1144,8 @@ class ScreenTest {
         val after=Repo.alerts.value.robot
         assertEquals(!before.drawerFull,after.drawerFull); assertEquals(!before.lowLitter,after.lowLitter)
         assertEquals(!before.cycleComplete,after.cycleComplete); assertEquals(!before.cycleInterrupted,after.cycleInterrupted)
-        assertEquals(!before.visits,after.visits); assertEquals(!before.maintenance,after.maintenance)
-        compose.onNodeWithText("Cat Detected In Drawer").performScrollTo().assertExists()
-        assertTrue(alertsScheduled>=6)
+        assertEquals(!before.catDetected,after.catDetected); assertEquals(!before.visits,after.visits); assertEquals(!before.maintenance,after.maintenance)
+                assertTrue(alertsScheduled>=7)
     }
 
     @Test fun localDiagnosticsRequireConfirmationAndReportSaveFailures() {

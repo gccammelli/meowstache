@@ -5,7 +5,7 @@
 <li><b>Pet alerts</b>: no litter box visit in N days, too many visits in 24 hours, target weight crossed, unusual patterns, and a daily recap.</li>
 <li><b>Insights</b>: daily recap, visit duration, time of visit and pattern detection, computed on your phone.</li>
 <li><b>Robot status and controls</b>: waste and litter levels, activity log, lights, cycle delay, panel lock and more.</li>
-<li><b>Robot notifications</b>: drawer full, low litter, cycle finished or interrupted, errors, offline robot, firmware updates.</li>
+<li><b>Robot notifications</b>: drawer full, low litter, cat detected, cycle finished or interrupted, errors, offline robot, firmware updates.</li>
 <li><b>Backup and restore</b> of your full history to a file.</li>
 <li><b>Demo mode</b>: try the app with a made-up robot and cats, no account needed.</li>
 </ul>
