@@ -32,7 +32,7 @@ def keys():
     """(texts, plurals): plain texts, and plural texts keyed by their English 'other' form."""
     texts, plurals = set(), set()
     for f in [f for d in srcs for f in d.rglob("*.kt")]:
-        src = f.read_text()
+        src = re.sub(r'/\*.*?\*/|(?<!:)//[^\n]*', '', f.read_text(), flags=re.S)
         for m in re.finditer(r'\btp\(\s*' + STR + r'\s*,\s*' + STR, src): plurals.add(unesc(m.group(2)))
         for m in re.finditer(r'\bt\(' + STR, src): texts.add(unesc(m.group(1)))
     return texts, plurals

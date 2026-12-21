@@ -10,7 +10,7 @@ fun pluralCategory(lang: String, n: Double): String {
     val i = kotlin.math.floor(kotlin.math.abs(n)).toLong()
     return when (lang) {
         "ja", "zh", "ko", "vi", "th", "id", "ms" -> "other"
-        "fr", "pt" -> if (i <= 1) "one" else if (lang == "fr" && whole && i % 1_000_000 == 0L) "many" else "other"
+        "fr", "pt" -> if (i <= 1) "one" else if (whole && i % 1_000_000 == 0L) "many" else "other"
         "ru", "uk" -> when {
             !whole -> "other"
             i % 10 == 1L && i % 100 != 11L -> "one"

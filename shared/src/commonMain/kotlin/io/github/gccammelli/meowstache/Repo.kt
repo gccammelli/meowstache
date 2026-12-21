@@ -93,7 +93,8 @@ private data class Backup(
 )
 
 @Serializable
-data class Message(val ts: Long, val title: String, val body: String, val read: Boolean = false)
+/** [key] is the alert's id (language-free), which picks the icon; older messages have none and are matched by title. */
+data class Message(val ts: Long, val title: String, val body: String, val read: Boolean = false, val key: String = "")
 
 private const val BACKUP_VERSION = 1
 
@@ -423,7 +424,7 @@ object Repo {
         if (all.isEmpty()) return all
         markSent(all.map { it.key })
         val fresh = mergeUpdates(all)
-        fresh.filter { !it.update }.forEach { addMessage(Message(nowMs(), it.title, it.body)) }
+        fresh.filter { !it.update }.forEach { addMessage(Message(nowMs(), it.title, it.body, key = it.key)) }
         return fresh
     }
 

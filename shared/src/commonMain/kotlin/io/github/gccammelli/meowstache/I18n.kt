@@ -57,9 +57,9 @@ object I18n {
     /** A language file: plain texts, and plural texts as objects by category; blank values are ignored. */
     fun parse(json: String): Pair<Map<String, String>, Map<String, Map<String, String>>> {
         val obj = Json.parseToJsonElement(json) as JsonObject
-        val strings = obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+        val strings = obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
         val forms = obj.mapNotNull { (k, v) ->
-            (v as? JsonObject)?.mapNotNull { (c, f) -> (f as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { c to it } }
+            (v as? JsonObject)?.mapNotNull { (c, f) -> (f as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }?.let { c to it } }
                 ?.toMap()?.takeIf { it.isNotEmpty() }?.let { k to it }
         }.toMap()
         return strings to forms
@@ -78,10 +78,11 @@ object I18n {
 /** [en] in the chosen language, with `{0}`, `{1}`… replaced by [args]. */
 fun t(en: String, vararg args: Any?): String = fill(I18n.tr(en), args)
 
+private val PLACEHOLDER = Regex("""\{(\d+)\}""")
+
 private fun fill(text: String, args: Array<out Any?>): String {
-    var s = text
-    args.forEachIndexed { i, a -> s = s.replace("{$i}", a.toString()) }
-    return s
+    // One pass, so a value that itself contains "{1}" (a pet's name, a server message) is never substituted again.
+    return PLACEHOLDER.replace(text) { m -> args.getOrNull(m.groupValues[1].toInt())?.toString() ?: m.value }
 }
 
 /**

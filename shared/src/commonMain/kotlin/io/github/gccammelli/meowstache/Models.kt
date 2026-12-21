@@ -104,7 +104,7 @@ data class Pet(val raw: JsonObject) {
             }
         }
     val environment
-        get() = when (raw.s("environmentType")) { "INDOOR" -> t("Indoor"); "OUTDOOR" -> t("Outdoor"); "BOTH" -> "Indoor/Outdoor"; else -> null }
+        get() = when (raw.s("environmentType")) { "INDOOR" -> t("Indoor"); "OUTDOOR" -> t("Outdoor"); "BOTH" -> t("Indoor/Outdoor"); else -> null }
     val genderLabel get() = when (gender) { "MALE" -> t("Male"); "FEMALE" -> t("Female"); else -> "" }
     val fixedLabel
         get() = when (gender) {

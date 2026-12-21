@@ -469,7 +469,7 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
                 ListRow(t("Litter"), lit?.let { t("Brand: {0}", it.brand.ifBlank { "—" }) } ?: t("Not set"), { litter = true },
                     extra = lit?.formulation?.ifBlank { null }?.let { t("Formulation: {0}", it) })
                 ListRow(t("Cycle Delay"), tp("Time: {0} minute", "Time: {0} minutes", r.waitMinutes), { delay = true })
-                ListRow(t("Device Floor Surface"), t("Floor Surface: {0}", when (r.surface) { "TILE" -> "Wood/Tile"; "CARPET" -> t("Carpet"); else -> t("Unknown") }), null)
+                ListRow(t("Device Floor Surface"), t("Floor Surface: {0}", when (r.surface) { "TILE" -> t("Wood/Tile"); "CARPET" -> t("Carpet"); else -> t("Unknown") }), null)
             }
             val firmware = listOf(
                 Triple("switch.smart_cat_detection", t("Smart Cat Detection"), t("Only counts a visit when both the weight and curtain sensors see a cat: fewer false cycles.")),
@@ -704,7 +704,7 @@ private fun LightsDialog(r: Robot, onDismiss: () -> Unit, run: (String, String?)
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(t("Globe Light"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
-                Segmented(listOf("On", t("Off"), t("Auto")), mode, { mode = it }, dark = true)
+                Segmented(listOf(t("On"), t("Off"), t("Auto")), mode, { mode = it }, dark = true)
                 Text(t("Globe Brightness"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
                 Segmented(listOf(t("Low"), t("Medium"), t("High")), globe, { globe = it }, dark = true)
                 Text(t("Panel Brightness"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))

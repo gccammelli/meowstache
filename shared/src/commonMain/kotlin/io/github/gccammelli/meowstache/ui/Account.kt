@@ -109,7 +109,7 @@ fun MessageCenterScreen(nav: NavHostController) {
                 if (msgs.isEmpty()) Text(t("No messages. Robot and pet alerts you turn on in Account › Notifications show up here."), color = W.Muted, fontSize = 13.sp)
                 msgs.forEach { m ->
                     Row(Modifier.padding(bottom = 18.dp)) {
-                        val (ic, bg) = messageIcon(m.title)
+                        val (ic, bg) = messageIcon(m)
                         CircleIcon(ic, bg, Color.White, 34.dp)
                         Column(Modifier.padding(start = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -128,10 +128,10 @@ fun MessageCenterScreen(nav: NavHostController) {
 }
 
 /** The official app's message icons: bell for status, bulb for tips, bin for the waste drawer. */
-private fun messageIcon(title: String) = when {
-    "drawer" in title.lowercase() -> Icons.Filled.Delete to W.Accent
-    "deep clean" in title.lowercase() -> Icons.Filled.Lightbulb to W.Accent
-    "update" in title.lowercase() -> Icons.Filled.SystemUpdate to W.Blue
+internal fun messageIcon(m: Message) = when {
+    ":drawer:" in m.key || (m.key.isEmpty() && "drawer" in m.title.lowercase()) -> Icons.Filled.Delete to W.Accent
+    ":deepclean:" in m.key || (m.key.isEmpty() && "deep clean" in m.title.lowercase()) -> Icons.Filled.Lightbulb to W.Accent
+    ":fw:" in m.key || (m.key.isEmpty() && "update" in m.title.lowercase()) -> Icons.Filled.SystemUpdate to W.Blue
     else -> Icons.Filled.Notifications to W.Green
 }
 
@@ -219,9 +219,9 @@ fun AccountScreen(nav: NavHostController) {
                     containerColor = W.Card,
                     title = { Text(t("Unavailable features"), color = W.Text) },
                     text = { Text(t("{0} can't fully replace Whisker's app: Whisker's cloud only lets other apps do some things, so features like ", APP_NAME) +
-                        "the sleep schedule, network setup or factory reset stay in the official app. They're shown greyed out as \"not available\", " +
-                        "or hidden with this switch.\n\nFor full control without Whisker's cloud, the community ESPHome firmware runs the robot through " +
-                        "your own Home Assistant, and $APP_NAME's local mode can then do everything.", color = W.Text2) },
+                        t("the sleep schedule, network setup or factory reset stay in the official app. They're shown greyed out as \"not available\", ") +
+                        t("or hidden with this switch.\n\nFor full control without Whisker's cloud, the community ESPHome firmware runs the robot through ") +
+                        t("your own Home Assistant, and {0}'s local mode can then do everything.", APP_NAME), color = W.Text2) },
                     confirmButton = { TextButton(onClick = { unavailableInfo = false }) { Text(t("OK"), color = W.Accent) } },
                     dismissButton = { TextButton(onClick = { ctx.openUrl("https://codeberg.org/Joseph-DiGiovanni/esphome-litter-robot") }) { Text(t("About the firmware"), color = W.Accent) } },
                 )
@@ -247,7 +247,7 @@ fun AccountScreen(nav: NavHostController) {
     if (videos) VideosDialog { videos = false }
     if (diag) ConfirmDialog(t("Home Assistant diagnostics"),
         t("Saves a file with what Meowstache reads from Home Assistant about your robots: their entities, current values and the last day of history, ") +
-            "plus how the app understood them. It includes robot and cat names and weights, but not your token or Home Assistant's address. " +
+            t("plus how the app understood them. It includes robot and cat names and weights, but not your token or Home Assistant's address. ") +
             t("Send it with a bug report (meowstache.app@gmail.com or GitHub) so we can see what your firmware reports."),
         t("Save file"), {
             val version = ctx.appVersion
@@ -258,16 +258,16 @@ fun AccountScreen(nav: NavHostController) {
             }
         }, { diag = false })
     if (privacy && Repo.localMode) ConfirmDialog(t("Meowstache Privacy"),
-        "• Local mode only talks to your own Home Assistant, at the address you entered. Nothing is sent to the Litter-Robot servers.\n" +
-        "• The access token is kept on this phone, encrypted with a key in the phone's secure hardware, and never backed up.\n" +
-        "• Your robot and pet history is stored only on this phone (and in Android's own backup, if you use it).\n" +
-        "• No analytics, no ads, no other servers.",
+        t("• Local mode only talks to your own Home Assistant, at the address you entered. Nothing is sent to the Litter-Robot servers.\n") +
+        t("• The access token is kept on this phone, encrypted with a key in the phone's secure hardware, and never backed up.\n") +
+        t("• Your robot and pet history is stored only on this phone (and in Android's own backup, if you use it).\n") +
+        t("• No analytics, no ads, no other servers."),
         t("ESPHome firmware"), { ctx.openUrl(io.github.gccammelli.meowstache.ESPHOME_FIRMWARE_URL) }, { privacy = false }, dismiss = t("Close"))
     else if (privacy) ConfirmDialog(t("Meowstache Privacy"),
-        "• Your password goes straight to the Litter-Robot login server over HTTPS and is never stored.\n" +
-        "• A login token is kept on this phone, encrypted with a key in the phone's secure hardware, and never backed up.\n" +
-        "• Your robot and pet history is stored only on this phone (and in Android's own backup, if you use it).\n" +
-        "• The app only talks to the Litter-Robot servers. No analytics, no ads, no other servers.\n\n" +
+        t("• Your password goes straight to the Litter-Robot login server over HTTPS and is never stored.\n") +
+        t("• A login token is kept on this phone, encrypted with a key in the phone's secure hardware, and never backed up.\n") +
+        t("• Your robot and pet history is stored only on this phone (and in Android's own backup, if you use it).\n") +
+        t("• The app only talks to the Litter-Robot servers. No analytics, no ads, no other servers.\n\n") +
         t("Your data on the Litter-Robot servers is covered by the manufacturer's own privacy policy."),
         t("Manufacturer's policy"), { ctx.openUrl("https://www.litter-robot.com/legal.html#privacypolicy") }, { privacy = false }, dismiss = t("Close"))
     if (login && Repo.localMode) InfoDialog(t("Home Assistant"), t("Connected to {0}.\n\n", Repo.email()) +
@@ -385,7 +385,7 @@ fun FirmwareScreen(nav: NavHostController) = Screen({ BackTopBar(t("Firmware Upd
         }
     }
     details?.let { r ->
-        InfoDialog(t("Firmware Information"), "Installed: ESP ${r.raw.s("espFirmware")} / PIC ${r.raw.s("picFirmwareVersion")} / TOF ${r.raw.s("laserBoardFirmwareVersion")}\n\nLatest: ${latest.value[r.serial] ?: "checking…"}") { details = null }
+        InfoDialog(t("Firmware Information"), t("Installed: ESP {0} / PIC {1} / TOF {2}\n\nLatest: {3}", r.raw.s("espFirmware"), r.raw.s("picFirmwareVersion"), r.raw.s("laserBoardFirmwareVersion"), latest.value[r.serial] ?: t("checking…"))) { details = null }
     }
 }
 
@@ -481,8 +481,8 @@ fun NotificationsScreen(nav: NavHostController) {
                 var instant by remember { mutableStateOf(Repo.instantNotifications) }
                 if (ctx.canInstantNotifications && !Repo.demo && !Repo.localMode) Toggle(t("Instant Notifications"), instant,
                     info = { info = t("Instant Notifications") to t("Keeps a live connection to your robot, the same live updates Home Assistant uses, so ") +
-                        "notifications arrive within seconds instead of every 30 minutes. Gentle on Whisker's servers: one connection, and at most one " +
-                        "check every 2 minutes. Android requires a silent notification while it's on; swipe it away to hide it, and instant notifications keep working." }) { v ->
+                        t("notifications arrive within seconds instead of every 30 minutes. Gentle on Whisker's servers: one connection, and at most one ") +
+                        t("check every 2 minutes. Android requires a silent notification while it's on; swipe it away to hide it, and instant notifications keep working.") }) { v ->
                     instant = v; Repo.setInstantNotifications(v); ctx.syncInstantNotifications()
                 }
                 Text(if (instant && ctx.canInstantNotifications && !Repo.localMode) t("Checked by {0} on this phone as soon as your robot changes, not pushed by the manufacturer.", APP_NAME)
@@ -551,7 +551,7 @@ fun NotificationsScreen(nav: NavHostController) {
                     val st = Repo.state.value
                     val found = io.github.gccammelli.meowstache.allAlerts(st, Repo.alerts.value)
                     ctx.notifyNew(found)
-                    ctx.toast(if (found.isEmpty()) t("Nothing to report") else t("{0} alert(s) active", found.size))
+                    ctx.toast(if (found.isEmpty()) t("Nothing to report") else tp("{0} alert active", "{0} alerts active", found.size))
                 }, Modifier.fillMaxWidth())
             }
         }

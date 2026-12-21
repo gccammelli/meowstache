@@ -266,3 +266,15 @@ class PetNoteLabelTest {
         } finally { I18n.install("en", emptyMap()) }
     }
 }
+
+class MessageIconTest {
+    private fun icon(key: String, title: String) = io.github.gccammelli.meowstache.ui.messageIcon(Message(0, title, "", key = key)).first
+    @org.junit.Test fun iconComesFromTheAlertKeyNotTheTranslatedTitle() {
+        val bin = icon("robot:drawer:s:1", "Bac plein")
+        org.junit.Assert.assertSame(bin, icon("", "Waste drawer full"))
+        org.junit.Assert.assertSame(icon("robot:deepclean:s:1", "x"), icon("", "Time for a deep clean"))
+        org.junit.Assert.assertSame(icon("robot:fw:s:1", "x"), icon("", "Software update available"))
+        org.junit.Assert.assertNotSame(bin, icon("robot:cycle:s:1", "Clean cycle complete"))
+        org.junit.Assert.assertNotSame(bin, icon("", "Anything"))
+    }
+}

@@ -352,7 +352,7 @@ fun VisitSummaryScreen(nav: NavHostController, petId: String, ts: Long) {
                 if (unavailableShown()) Row(Modifier.padding(top = 10.dp).clickable { askUnavailable(t("Waste analysis")) }, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.WaterDrop, null, tint = W.Muted, modifier = Modifier.size(20.dp))
                     Column(Modifier.padding(start = 8.dp)) {
-                        Text("Waste analysis (urine / feces)", color = W.Muted, fontSize = 12.sp); NotAvailable()
+                        Text(t("Waste analysis (urine / feces)"), color = W.Muted, fontSize = 12.sp); NotAvailable()
                     }
                 }
             }

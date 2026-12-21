@@ -292,7 +292,7 @@ private fun HaLogin(nav: NavHostController) {
             }
         }, Modifier.fillMaxWidth(), filled = true, enabled = token.isNotBlank())
         Text(t("Create a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this phone (encrypted) ") +
-            "and is only sent to your Home Assistant (use https:// when connecting from outside your home). Cats come from the firmware's cat tracker: enable the \"Cat N\" entities and rename them to your cats' names.",
+            t("and is only sent to your Home Assistant (use https:// when connecting from outside your home). Cats come from the firmware's cat tracker: enable the \"Cat N\" entities and rename them to your cats' names."),
             color = W.Text2, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
         Text(t("Firmware setup guide"), color = W.Accent, fontSize = 13.sp,
             modifier = Modifier.padding(top = 20.dp).clickable { ctx.openUrl("$ESPHOME_FIRMWARE_URL/src/branch/main/docs/Litter%20Robot%204/User%20Guide.md") })

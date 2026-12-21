@@ -314,7 +314,7 @@ fun robotAlerts(now: Long, r: RobotSnapshot, t: RobotTopics, zone: ZoneId = Zone
             val since = r.lastSeen ?: now
             val h = (now - since) / 3_600_000L
             if (h >= 1) out += PetAlert("robot:offline:${r.serial}:$since:${if (h >= 24) 24 else 1}", "", t("{0} offline", n),
-                "⚠️ $n has been offline for ${if (h >= 24) "24 hours" else "1 hour"}. Check its connectivity.")
+                if (h >= 24) t("⚠️ {0} has been offline for 24 hours. Check its connectivity.", n) else t("⚠️ {0} has been offline for 1 hour. Check its connectivity.", n))
         }
     }
     if (t.updates && r.firmwareUpdate != null)
@@ -495,7 +495,7 @@ fun recapLine(name: String, s: DayStats, weight: (Double) -> String, zone: ZoneI
         tp("{0} visit", "{0} visits", s.visits.size),
         s.meanLbs?.let(weight),
         s.totalMinutes?.let(::minSec),
-        s.peakHour(zone)?.let { "peak ${hourLabel(it)}" },
+        s.peakHour(zone)?.let { t("peak {0}", hourLabel(it)) },
     )
     return "$name: ${parts.joinToString(" · ")}"
 }

@@ -10,6 +10,17 @@ class I18nTest {
         assertEquals(mapOf("{0} visits" to mapOf("one" to "{0} visite", "other" to "{0} visites")), forms)
     }
 
+    @Test fun valuesAreNeverSubstitutedTwiceAndUnknownPlaceholdersStay() {
+        assertEquals("{1} and B", t("{0} and {1}", "{1}", "B"))
+        assertEquals("A {5}", t("{0} {5}", "A"))
+    }
+
+    @Test fun nonStringJsonValuesAreIgnored() {
+        val (strings, forms) = I18n.parse("""{"A": null, "B": 3, "C": true, "D": "ok", "E": {"one": null, "other": "x"}}""")
+        assertEquals(mapOf("D" to "ok"), strings)
+        assertEquals(mapOf("E" to mapOf("other" to "x")), forms)
+    }
+
     @Test fun translatesWithTheInstalledTableAndFallsBackToEnglish() {
         I18n.install("fr", mapOf("Clear all" to "Tout effacer", "{0} left" to "{0} restant"))
         try {
@@ -89,7 +100,7 @@ class DateNamesAndGreetingTest {
         val counts = (0..130).map { it.toDouble() } + listOf(0.5, 1.5, 2.5, 1_000_000.0, 1_000_001.0, 2_000_000.0, 1_000_000.5)
         for (lang in listOf("en", "de", "fr", "pt", "ru", "uk", "pl", "cs", "sk", "ar", "he", "ja", "zh"))
             for (n in counts) kotlin.test.assertTrue(pluralCategory(lang, n) in known, "$lang $n")
-        assertEquals("other", pluralCategory("pt", 1_000_000.0))
+        assertEquals("many", pluralCategory("pt", 1_000_000.0))
         assertEquals("many", pluralCategory("fr", 2_000_000.0))
     }
 }

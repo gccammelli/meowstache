@@ -967,7 +967,7 @@ class ScreenTest {
         Repo.setWeightRange(pet.id, null)
         compose.onNodeWithText("Check now").performScrollTo().performClick()
         assertNotNull(notified); assertTrue(alertsScheduled >= 8)
-        assertTrue(messages.last().contains("report") || messages.last().contains("alert(s)"))
+        assertTrue(messages.last().contains("report") || messages.last().contains("alert"))
     }
 
     @Test fun firmwareDetailsAndAboutLinksAreReachable() {
