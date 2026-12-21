@@ -222,3 +222,29 @@ class UiKitTest {
     }
 
 }
+
+class GreetingTest {
+    @org.junit.Test fun greetsByHourAndName() {
+        org.junit.Assert.assertEquals("Good morning", io.github.gccammelli.meowstache.ui.greetingFor(7, null).first)
+        org.junit.Assert.assertEquals("Good morning, Alex", io.github.gccammelli.meowstache.ui.greetingFor(5, "Alex").first)
+        org.junit.Assert.assertEquals("Good afternoon", io.github.gccammelli.meowstache.ui.greetingFor(12, null).first)
+        org.junit.Assert.assertEquals("Good afternoon, Alex", io.github.gccammelli.meowstache.ui.greetingFor(17, "Alex").first)
+        org.junit.Assert.assertEquals("Good evening", io.github.gccammelli.meowstache.ui.greetingFor(3, null).first)
+        org.junit.Assert.assertEquals("Good evening, Alex", io.github.gccammelli.meowstache.ui.greetingFor(20, "Alex").first)
+    }
+}
+
+class LanguageLoadingTest {
+    @org.junit.Test fun selectingALanguageWithoutAFileKeepsEnglishAndEnglishNeedsNone() = kotlinx.coroutines.runBlocking {
+        I18n.languages["xx"] = "Test"
+        try {
+            I18n.select("xx") // listed but no file: English texts
+            org.junit.Assert.assertEquals("xx", I18n.choice)
+            org.junit.Assert.assertEquals("Clear all", t("Clear all"))
+        } finally {
+            I18n.languages.remove("xx")
+            I18n.select("")
+        }
+        org.junit.Assert.assertEquals("en", I18n.active.takeIf { deviceLanguage() !in I18n.languages } ?: "en")
+    }
+}

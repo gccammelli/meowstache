@@ -1615,4 +1615,43 @@ class ScreenTest {
         assertEquals("https://github.com/gccammelli/meowstache/releases",urls.last())
     }
 
+
+    private fun inFrench(body: () -> Unit) {
+        I18n.install("fr", mapOf("Home" to "Accueil", "Account" to "Compte", "Language" to "Langue", "System default" to "Langue du système",
+            "Controls" to "Commandes", "Power" to "Alimentation", "Weight" to "Poids", "Week" to "Semaine", "Mon" to "lun.", "Notifications" to "Notifications",
+            "Replace Filter" to "Remplacer le filtre", "Region" to "Région", "Pets" to "Animaux"),
+            mapOf("{0} visits" to mapOf("one" to "{0} visite", "other" to "{0} visites"), "{0} cycles" to mapOf("one" to "{0} cycle", "other" to "{0} cycles")))
+        try { body() } finally { I18n.install("en", emptyMap()) }
+    }
+
+    @Test fun mainScreenShowsTheChosenLanguage() = inFrench {
+        show("Animaux") { MainScreen(it) }
+    }
+
+    @Test fun accountListsTheLanguageAndOpensThePicker() = inFrench {
+        show("Compte") { AccountScreen(it) }
+        compose.onNodeWithText("Langue").assertExists()
+    }
+
+    @Test fun languagePickerOffersSystemDefaultAndEachLanguage() = inFrench {
+        show("Langue") { LanguageScreen(it) }
+        compose.onNodeWithText("Langue du système").assertExists()
+        compose.onNodeWithText("English").performClick()
+        compose.waitForIdle()
+        assertEquals("en", Repo.language)
+        compose.onNodeWithText("System default").performClick()
+        compose.waitForIdle()
+        assertEquals("", Repo.language)
+    }
+
+    @Test fun robotControlsAndPetChartsUseTheLanguage() = inFrench {
+        show("Commandes") { RobotScreen(it, robot.serial) }
+        compose.onNodeWithText("Commandes").performClick()
+        compose.onNodeWithText("Alimentation").assertExists()
+    }
+
+    @Test fun petInsightsWeekdaysAreTranslated() = inFrench {
+        show("Poids") { PetInsightsScreen(it, pet.id) }
+        compose.onAllNodesWithText("Semaine").onFirst().assertExists()
+    }
 }

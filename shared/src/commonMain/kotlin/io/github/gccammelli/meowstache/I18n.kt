@@ -21,6 +21,8 @@ object I18n {
     /** "" = follow the device. */
     var choice by mutableStateOf("")
         private set
+    /** The language whose file is in [table]; picks the plural rules. */
+    private var loaded = "en"
     private var table by mutableStateOf<Map<String, String>>(emptyMap())
     /** Plural entries: the English "other" text to its forms by CLDR category. */
     private var plurals by mutableStateOf<Map<String, Map<String, String>>>(emptyMap())
@@ -30,12 +32,13 @@ object I18n {
 
     /** Installs a ready-made table (tests and previews); [select] replaces it. */
     fun install(code: String, strings: Map<String, String>, forms: Map<String, Map<String, String>> = emptyMap()) {
-        choice = code; table = strings; plurals = forms
+        choice = code; loaded = code; table = strings; plurals = forms
     }
 
     suspend fun select(code: String) {
         choice = code
         val (strings, forms) = load(active)
+        loaded = active
         table = strings
         plurals = forms
     }
@@ -43,8 +46,12 @@ object I18n {
     private suspend fun load(code: String): Pair<Map<String, String>, Map<String, Map<String, String>>> {
         val none = emptyMap<String, String>() to emptyMap<String, Map<String, String>>()
         if (code == "en") return none
-        val obj = runCatching { Json.parseToJsonElement(Res.readBytes("files/i18n/$code.json").decodeToString()) as JsonObject }
-            .getOrNull() ?: return none
+        return runCatching { parse(Res.readBytes("files/i18n/$code.json").decodeToString()) }.getOrDefault(none)
+    }
+
+    /** A language file: plain texts, and plural texts as objects by category; blank values are ignored. */
+    fun parse(json: String): Pair<Map<String, String>, Map<String, Map<String, String>>> {
+        val obj = Json.parseToJsonElement(json) as JsonObject
         val strings = obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
         val forms = obj.mapNotNull { (k, v) ->
             (v as? JsonObject)?.mapNotNull { (c, f) -> (f as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { c to it } }
@@ -56,7 +63,7 @@ object I18n {
     /** The form of [other] for [n]; falls back to the entry's "other", then to English. */
     fun plural(one: String, other: String, n: Double): String {
         val forms = plurals[other]
-        val category = pluralCategory(active, n)
+        val category = pluralCategory(loaded, n)
         return forms?.get(category) ?: forms?.get("other") ?: if (pluralCategory("en", n) == "one") one else other
     }
 

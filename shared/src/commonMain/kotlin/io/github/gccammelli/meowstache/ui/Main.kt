@@ -277,15 +277,17 @@ private fun HomeTab(nav: NavHostController) {
     }
 }
 
+/** The greeting for the hour (morning 5–11, afternoon 12–17, else evening), with the first name when there is one. */
+internal fun greetingFor(hour: Int, name: String?): Pair<String, ImageVector> = when (hour) {
+    in 5..11 -> (if (name == null) t("Good morning") else t("Good morning, {0}", name)) to Icons.Filled.WbTwilight
+    in 12..17 -> (if (name == null) t("Good afternoon") else t("Good afternoon, {0}", name)) to Icons.Filled.WbSunny
+    else -> (if (name == null) t("Good evening") else t("Good evening, {0}", name)) to Icons.Filled.NightsStay
+}
+
 @Composable
 private fun Greeting(s: AppState) {
     val h = LocalTime.now().hour
-    val name = s.firstName.takeIf { it.isNotBlank() }
-    val (greeting, icon) = when (h) {
-        in 5..11 -> (if (name == null) t("Good morning") else t("Good morning, {0}", name)) to Icons.Filled.WbTwilight
-        in 12..17 -> (if (name == null) t("Good afternoon") else t("Good afternoon, {0}", name)) to Icons.Filled.WbSunny
-        else -> (if (name == null) t("Good evening") else t("Good evening, {0}", name)) to Icons.Filled.NightsStay
-    }
+    val (greeting, icon) = greetingFor(h, s.firstName.takeIf { it.isNotBlank() })
     val pet = s.pets.takeIf { it.isNotEmpty() }?.let { it[(LocalDate.now().toEpochDay() % it.size).toInt()] }
     WCard(Modifier.fillMaxWidth(), pad = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
