@@ -313,3 +313,15 @@ class LanguageRaceTest {
         org.junit.Assert.assertEquals("Mochi: unusual duration", unusualTitle("Mochi", Metric.DURATION))
     }
 }
+
+class DeviceLanguageTest {
+    @org.junit.Test fun legacyAndroidLanguageCodesAreNormalised() {
+        val before = java.util.Locale.getDefault()
+        try {
+            for ((code, expected) in listOf("iw" to "he", "in" to "id", "ji" to "yi", "fr" to "fr", "en" to "en")) {
+                java.util.Locale.setDefault(java.util.Locale(code))
+                org.junit.Assert.assertEquals(expected, deviceLanguage())
+            }
+        } finally { java.util.Locale.setDefault(before) }
+    }
+}
