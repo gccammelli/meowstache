@@ -377,7 +377,7 @@ private fun ControlsTab(r: Robot) {
             }
             Spacer(Modifier.height(24.dp))
             Row {
-                ControlButton(Icons.Filled.Air, t("Replace Filter"), filterAt?.let { t("Replaced {0} days ago", it.localDate().daysUntil(LocalDate.now())) },
+                ControlButton(Icons.Filled.Air, t("Replace Filter"), filterAt?.let { tp("Replaced {0} day ago", "Replaced {0} days ago", it.localDate().daysUntil(LocalDate.now())) },
                     W.Icon, Modifier.weight(1f)) { filter = true }
                 ControlButton(Icons.Filled.Autorenew, t("Manual Cycle"), null, W.Icon, Modifier.weight(1f)) {
                     pending = Pending(t("Start a clean cycle?"), t("Make sure no cat is inside {0}.", r.name), t("Start"), "cleanCycle")
@@ -394,7 +394,7 @@ private fun ControlsTab(r: Robot) {
                 }
                 // LR3: the firmware's estimate of cycles collected since the drawer was last emptied; the button zeroes it.
                 if (r.has("button.reset_waste_drawer")) ControlButton(Icons.Filled.DeleteSweep, t("Reset Drawer"),
-                    r.haState("sensor.waste_drawer_cycles")?.toDoubleOrNull()?.let { t("{0} cycles", it.toInt()) }, W.Icon, Modifier.weight(1f)) {
+                    r.haState("sensor.waste_drawer_cycles")?.toDoubleOrNull()?.let { tp("{0} cycle", "{0} cycles", it.toInt()) }, W.Icon, Modifier.weight(1f)) {
                     pending = Pending(t("Reset waste drawer count?"),
                         t("Sets {0}'s waste-drawer cycle estimate back to zero. Use it after emptying the drawer; the count is the firmware's own estimate.", r.name),
                         t("Reset"), "resetWasteDrawer")
@@ -468,7 +468,7 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
             WCard(Modifier.fillMaxWidth()) {
                 ListRow(t("Litter"), lit?.let { t("Brand: {0}", it.brand.ifBlank { "—" }) } ?: t("Not set"), { litter = true },
                     extra = lit?.formulation?.ifBlank { null }?.let { t("Formulation: {0}", it) })
-                ListRow(t("Cycle Delay"), t("Time: {0} minutes", r.waitMinutes), { delay = true })
+                ListRow(t("Cycle Delay"), tp("Time: {0} minute", "Time: {0} minutes", r.waitMinutes), { delay = true })
                 ListRow(t("Device Floor Surface"), t("Floor Surface: {0}", when (r.surface) { "TILE" -> "Wood/Tile"; "CARPET" -> t("Carpet"); else -> t("Unknown") }), null)
             }
             val firmware = listOf(
@@ -764,7 +764,7 @@ private fun LocalSleepDialog(r: Robot, onDismiss: () -> Unit) {
         val m = if (isSleep) sl else wk
         val st = androidx.compose.material3.rememberTimePickerState(m / 60, m % 60, is24Hour = true)
         AlertDialog(onDismissRequest = { editing = null }, containerColor = W.Card,
-            title = { Text(t("{0} {1} time", d, if (isSleep) "sleep" else "wake"), color = W.Text) },
+            title = { Text(if (isSleep) t("{0} sleep time", d) else t("{0} wake time", d), color = W.Text) },
             text = { androidx.compose.material3.TimeInput(st) },
             confirmButton = { TextButton(onClick = {
                 val t = st.hour * 60 + st.minute

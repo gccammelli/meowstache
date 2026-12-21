@@ -311,7 +311,7 @@ private fun WasteIndicator(r: Robot, compact: Boolean = false) {
         Text(t("Waste:"), color = W.Text, fontSize = 13.sp); Spacer(Modifier.height(8.dp))
         if (compact) LevelBar(level / 100f, wasteColor(level)) else WasteIcon(level)
         Spacer(Modifier.height(8.dp))
-        Text(when { r.isDrawerFull -> t("Full"); cycles != null -> t("{0} cycles", cycles); else -> "${r.wastePercent}%" }, color = W.Text, fontSize = 13.sp)
+        Text(when { r.isDrawerFull -> t("Full"); cycles != null -> tp("{0} cycle", "{0} cycles", cycles); else -> "${r.wastePercent}%" }, color = W.Text, fontSize = 13.sp)
     }
 }
 
@@ -670,7 +670,7 @@ fun PetProfileScreen(nav: NavHostController, id: String) {
                 val (v, u) = splitWeight(yesterdayLbs(r))
                 MetricCard(t("SmartScale®"), t("Yesterday’s weight"), "$v $u") { nav.navigate("scale/$id") }
                 Spacer(Modifier.height(14.dp))
-                MetricCard(t("Visits"), t("Yesterday’s Visits"), t("{0} visits", dayReadings(r, yesterday).size)) { nav.navigate("visits/$id") }
+                MetricCard(t("Visits"), t("Yesterday’s Visits"), tp("{0} visit", "{0} visits", dayReadings(r, yesterday).size)) { nav.navigate("visits/$id") }
                 Spacer(Modifier.height(14.dp))
                 InfoRow(petGenderIcon(p.gender), t("Gender"), p.fixedLabel)
                 InfoRow(Icons.Filled.Scale, t("Reference weight"), Repo.weight(p.referenceLbs))
@@ -794,7 +794,7 @@ fun VisitDetailsScreen(nav: NavHostController, id: String) {
     var shown by remember { mutableIntStateOf(10) }
     Screen({ BackTopBar(t("Visit Details"), { nav.popBackStack() }) }) {
         Scroll {
-            MetricHeader(t("Yesterday’s Visits"), t("{0} visits", dayReadings(r, yesterday).size))
+            MetricHeader(t("Yesterday’s Visits"), tp("{0} visit", "{0} visits", dayReadings(r, yesterday).size))
             Spacer(Modifier.height(14.dp))
             RangeChartCard(s.earliest(id), header = {
                 Text(t("Visits Overview"), color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())

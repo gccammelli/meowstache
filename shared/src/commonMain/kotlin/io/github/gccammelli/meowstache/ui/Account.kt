@@ -503,7 +503,7 @@ fun NotificationsScreen(nav: NavHostController) {
                 Toggle(t("No litter box visit"), a.noVisitEnabled) { update(a.copy(noVisitEnabled = it)) }
                 if (a.noVisitEnabled) {
                     Text(t("Alert when a pet hasn't visited for"), color = W.Text2, fontSize = 12.sp)
-                    Choice(listOf(1.0, 1.5, 2.0, 3.0), a.noVisitDays, { t("{0} day{1}", it.toString().removeSuffix(".0"), if (it > 1) "s" else "") }) { update(a.copy(noVisitDays = it)) }
+                    Choice(listOf(1.0, 1.5, 2.0, 3.0), a.noVisitDays, { tp("{0} day", "{0} days", it) }) { update(a.copy(noVisitDays = it)) }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = W.Line)
 
@@ -667,7 +667,7 @@ private fun VideosDialog(onDismiss: () -> Unit) {
                 busy = true; error = null
                 scope.launch {
                     runCatching { Repo.setVideos(folder, url, token, away) }
-                        .onSuccess { ctx.toast(if (it == 0) t("Connected · no videos yet: they'll appear after the next visit") else t("Connected · {0} video{1} found", it, if (it == 1) "" else "s")); onDismiss() }
+                        .onSuccess { ctx.toast(if (it == 0) t("Connected · no videos yet: they'll appear after the next visit") else tp("Connected · {0} video found", "Connected · {0} videos found", it)); onDismiss() }
                         .onFailure { error = it.message ?: t("Couldn't connect") }
                     busy = false
                 }

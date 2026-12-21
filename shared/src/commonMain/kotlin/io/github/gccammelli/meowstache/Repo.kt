@@ -761,6 +761,6 @@ object Repo {
     fun ageLabel(p: Pet, long: Boolean = false): String {
         val b = p.birthday ?: return ""
         val per = b.periodUntil(kotlinx.datetime.LocalDate.now())
-        return if (long) t("{0} years {1} months old", per.years, per.months) else t("{0} yrs {1} mos", per.years, per.months)
+        return if (long) t("{0} and {1} old", tp("{0} year", "{0} years", per.years), tp("{0} month", "{0} months", per.months)) else t("{0} yrs {1} mos", per.years, per.months)
     }
 }

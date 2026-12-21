@@ -370,15 +370,14 @@ fun evaluateAlerts(
         val r = weights[id].orEmpty().sortedBy { it.ts }
         val last = r.lastOrNull()?.ts
         if (s.noVisitEnabled && last != null && now - last >= s.noVisitDays * 86_400_000L) {
-            val d = s.noVisitDays.toString().removeSuffix(".0")
             out += PetAlert("novisit:$id:$last", id, t("{0} hasn't used the Litter-Robot", name),
-                t("No visits from {0} in the last {1} day{2}.", name, d, if (s.noVisitDays > 1) "s" else ""))
+                tp("No visits from {1} in the last {0} day.", "No visits from {1} in the last {0} days.", s.noVisitDays, name))
         }
         if (s.tooManyEnabled) {
             val n = r.count { now - it.ts in 0 until 86_400_000L }
             if (n > s.tooManyVisits) {
                 out += PetAlert("toomany:$id:$today", id, t("{0} is visiting a lot", name),
-                    t("{0} used the Litter-Robot {1} times in the last 24 hours (limit {2}).", name, n, s.tooManyVisits))
+                    tp("{1} used the Litter-Robot {0} time in the last 24 hours (limit {2}).", "{1} used the Litter-Robot {0} times in the last 24 hours (limit {2}).", n, name, s.tooManyVisits))
             }
         }
         val alertsOn = s.rangeAlerts[id] ?: continue
@@ -490,7 +489,7 @@ fun detectPatterns(readings: List<Reading>, durations: Map<Long, Double>, day: L
 fun recapLine(name: String, s: DayStats, weight: (Double) -> String, zone: ZoneId = ZoneId.systemDefault()): String {
     if (s.visits.isEmpty()) return t("{0}: no visits", name)
     val parts = listOfNotNull(
-        t("{0} visit{1}", s.visits.size, if (s.visits.size > 1) "s" else ""),
+        tp("{0} visit", "{0} visits", s.visits.size),
         s.meanLbs?.let(weight),
         s.totalMinutes?.let(::minSec),
         s.peakHour(zone)?.let { "peak ${hourLabel(it)}" },

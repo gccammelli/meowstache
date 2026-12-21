@@ -22,28 +22,58 @@ object I18n {
     var choice by mutableStateOf("")
         private set
     private var table by mutableStateOf<Map<String, String>>(emptyMap())
+    /** Plural entries: the English "other" text to its forms by CLDR category. */
+    private var plurals by mutableStateOf<Map<String, Map<String, String>>>(emptyMap())
 
     /** The language in use: the choice, else the device's if we have it, else English. */
     val active: String get() = choice.ifEmpty { deviceLanguage() }.takeIf { it in languages } ?: "en"
 
     suspend fun select(code: String) {
         choice = code
-        table = load(active)
+        val (strings, forms) = load(active)
+        table = strings
+        plurals = forms
     }
 
-    private suspend fun load(code: String): Map<String, String> {
-        if (code == "en") return emptyMap()
+    private suspend fun load(code: String): Pair<Map<String, String>, Map<String, Map<String, String>>> {
+        val none = emptyMap<String, String>() to emptyMap<String, Map<String, String>>()
+        if (code == "en") return none
         val obj = runCatching { Json.parseToJsonElement(Res.readBytes("files/i18n/$code.json").decodeToString()) as JsonObject }
-            .getOrNull() ?: return emptyMap()
-        return obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+            .getOrNull() ?: return none
+        val strings = obj.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
+        val forms = obj.mapNotNull { (k, v) ->
+            (v as? JsonObject)?.mapNotNull { (c, f) -> (f as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }?.let { c to it } }
+                ?.toMap()?.takeIf { it.isNotEmpty() }?.let { k to it }
+        }.toMap()
+        return strings to forms
+    }
+
+    /** The form of [other] for [n]; falls back to the entry's "other", then to English. */
+    fun plural(one: String, other: String, n: Double): String {
+        val forms = plurals[other]
+        val category = pluralCategory(active, n)
+        return forms?.get(category) ?: forms?.get("other") ?: if (pluralCategory("en", n) == "one") one else other
     }
 
     fun tr(en: String): String = table[en] ?: en
 }
 
 /** [en] in the chosen language, with `{0}`, `{1}`… replaced by [args]. */
-fun t(en: String, vararg args: Any?): String {
-    var s = I18n.tr(en)
+fun t(en: String, vararg args: Any?): String = fill(I18n.tr(en), args)
+
+private fun fill(text: String, args: Array<out Any?>): String {
+    var s = text
     args.forEachIndexed { i, a -> s = s.replace("{$i}", a.toString()) }
     return s
+}
+
+/**
+ * A text that depends on a count, in the plural form of the chosen language. [one] and [other] are the English
+ * forms; `{0}` is [n] and [args] are `{1}`, `{2}`…. The translation file keys it by [other], with the CLDR categories
+ * the language needs: `"{0} visits": {"one": "{0} visite", "other": "{0} visites"}`.
+ */
+fun tp(one: String, other: String, n: Number, vararg args: Any?): String {
+    val d = n.toDouble()
+    val shown = if (d == kotlin.math.floor(d)) d.toLong().toString() else d.toString()
+    return fill(I18n.plural(one, other, d), arrayOf(shown, *args))
 }
