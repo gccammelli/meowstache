@@ -14,6 +14,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import io.github.gccammelli.meowstache.ui.*
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -276,5 +278,33 @@ class MessageIconTest {
         org.junit.Assert.assertSame(icon("robot:fw:s:1", "x"), icon("", "Software update available"))
         org.junit.Assert.assertNotSame(bin, icon("robot:cycle:s:1", "Clean cycle complete"))
         org.junit.Assert.assertNotSame(bin, icon("", "Anything"))
+    }
+}
+
+class LanguageRaceTest {
+    @org.junit.Test fun aSlowerEarlierLoadNeverOverwritesANewerChoice() = kotlinx.coroutines.runBlocking {
+        val real = I18n.loader
+        I18n.languages["xx"] = "Test"
+        I18n.loader = { code -> if (code == "xx") { kotlinx.coroutines.delay(100); mapOf("Clear all" to "XX") to emptyMap() } else emptyMap<String, String>() to emptyMap() }
+        try {
+            val slow = launch { I18n.select("xx") }
+            yield()
+            I18n.select("") // newer choice: follow the device (English here)
+            slow.join()
+            org.junit.Assert.assertEquals("Clear all", t("Clear all"))
+            org.junit.Assert.assertEquals("", I18n.choice)
+            I18n.select("xx")
+            org.junit.Assert.assertEquals("XX", t("Clear all"))
+        } finally {
+            I18n.loader = real
+            I18n.languages.remove("xx")
+            I18n.select("")
+        }
+    }
+
+    @org.junit.Test fun unusualPatternTitlesNameTheMetric() {
+        org.junit.Assert.assertEquals("Mochi: unusual visits", unusualTitle("Mochi", Metric.VISITS))
+        org.junit.Assert.assertEquals("Mochi: unusual weight", unusualTitle("Mochi", Metric.WEIGHT))
+        org.junit.Assert.assertEquals("Mochi: unusual duration", unusualTitle("Mochi", Metric.DURATION))
     }
 }

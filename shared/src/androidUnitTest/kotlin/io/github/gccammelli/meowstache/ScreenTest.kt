@@ -1654,4 +1654,31 @@ class ScreenTest {
         show("Poids") { PetInsightsScreen(it, pet.id) }
         compose.onAllNodesWithText("Semaine").onFirst().assertExists()
     }
+
+    @Test fun lightsButtonShowsTheGlobeMode() {
+        show(robot.model) { RobotScreen(it, robot.serial) }
+        compose.onNodeWithText("Controls").performClick()
+        for ((mode, label) in listOf("ON" to "On", "OFF" to "Off", "AUTO" to "Auto")) {
+            compose.runOnIdle { robotValues("nightLightMode" to mode) }
+            compose.onNodeWithText("Lights").assertExists()
+            compose.onAllNodesWithText(label).onFirst().assertExists()
+        }
+    }
+
+    @Test fun petProfileSavesAdoptionFeedingAndPersonalityInEnglish() {
+        show(pet.name) { PetProfileScreen(it, pet.id) }
+        compose.onNodeWithText("Adoption Details").performScrollTo().performClick()
+        compose.onNodeWithText("Shelter/Rescue").performClick()
+        compose.onNodeWithText("Feeding Time").performScrollTo().performClick()
+        compose.onNodeWithText("Free Feeding").performClick()
+        compose.onNodeWithText("Personality").performScrollTo().performClick()
+        compose.onNodeWithText("Playful").performClick()
+        compose.onNodeWithText("Shy").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        val notes = Repo.local.value.petNotes[pet.id]!!
+        assertEquals("Shelter/Rescue", notes.adoptionDetails)
+        assertEquals("Free Feeding", notes.feedingTime)
+        assertEquals(listOf("Playful", "Shy"), notes.personality)
+    }
 }

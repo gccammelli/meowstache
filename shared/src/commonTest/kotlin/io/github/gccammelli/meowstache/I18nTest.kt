@@ -101,6 +101,7 @@ class DateNamesAndGreetingTest {
         for (lang in listOf("en", "de", "fr", "pt", "ru", "uk", "pl", "cs", "sk", "ar", "he", "ja", "zh"))
             for (n in counts) kotlin.test.assertTrue(pluralCategory(lang, n) in known, "$lang $n")
         assertEquals("many", pluralCategory("pt", 1_000_000.0))
+        assertEquals(listOf("few", "few", "many", "many", "other"), listOf(3.0, 10.0, 11.0, 99.0, 100.0).map { pluralCategory("ar", it) })
         assertEquals("many", pluralCategory("fr", 2_000_000.0))
     }
 }

@@ -37,11 +37,14 @@ object I18n {
 
     private var generation = 0
 
+    /** Reads a language file; replaced in tests. */
+    internal var loader: suspend (String) -> Pair<Map<String, String>, Map<String, Map<String, String>>> = ::load
+
     suspend fun select(code: String) {
         val mine = ++generation
         choice = code
         val language = active
-        val (strings, forms) = load(language)
+        val (strings, forms) = loader(language)
         if (mine != generation) return // a newer choice arrived while this file was loading
         loaded = language
         table = strings
