@@ -88,7 +88,7 @@ class DateNamesAndGreetingTest {
         val known = setOf("zero", "one", "two", "few", "many", "other")
         val counts = (0..130).map { it.toDouble() } + listOf(0.5, 1.5, 2.5, 1_000_000.0, 1_000_001.0, 2_000_000.0, 1_000_000.5)
         for (lang in listOf("en", "de", "fr", "pt", "ru", "uk", "pl", "cs", "sk", "ar", "he", "ja", "zh"))
-            for (n in counts) assert(pluralCategory(lang, n) in known) { "$lang $n" }
+            for (n in counts) kotlin.test.assertTrue(pluralCategory(lang, n) in known, "$lang $n")
         assertEquals("other", pluralCategory("pt", 1_000_000.0))
         assertEquals("many", pluralCategory("fr", 2_000_000.0))
     }
