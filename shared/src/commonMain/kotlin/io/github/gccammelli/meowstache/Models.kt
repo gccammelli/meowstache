@@ -53,34 +53,34 @@ data class Robot(val raw: JsonObject) {
     val status: Pair<String, Long>
         get() {
             val blue = 0xFF2E9BF0; val yellow = 0xFFFBC02D; val red = 0xFFE5534B; val grey = 0xFF9E9E9E
-            if (!isOnline) return "Offline" to grey
-            if (!isOn) return "Power Off" to grey
+            if (!isOnline) return t("Offline") to grey
+            if (!isOn) return t("Power Off") to grey
             when (raw.s("robotCycleState")) {
-                "CYCLE_STATE_CAT_DETECT" -> return "Cat Sensor Interrupted" to yellow
-                "CYCLE_STATE_PAUSE" -> return "Paused" to yellow
+                "CYCLE_STATE_CAT_DETECT" -> return t("Cat Sensor Interrupted") to yellow
+                "CYCLE_STATE_PAUSE" -> return t("Paused") to yellow
             }
             return when (raw.s("robotStatus")) {
                 "ROBOT_IDLE" -> when {
-                    raw.s("displayCode") == "DC_CAT_DETECT" -> "Cat Detected" to yellow
-                    isDrawerFull -> "Drawer Full" to red
-                    else -> "Ready" to blue
+                    raw.s("displayCode") == "DC_CAT_DETECT" -> t("Cat Detected") to yellow
+                    isDrawerFull -> t("Drawer Full") to red
+                    else -> t("Ready") to blue
                 }
-                "ROBOT_CAT_DETECT" -> "Cat Detected" to yellow
-                "ROBOT_CAT_DETECT_DELAY" -> "Cat Sensor Timing" to yellow
-                "ROBOT_CLEAN", "ROBOT_FIND_DUMP" -> "Cycling" to yellow
-                "ROBOT_EMPTY" -> "Empty Cycle" to yellow
-                "ROBOT_BONNET" -> "Bonnet Removed" to red
-                "ROBOT_POWER_DOWN" -> "Powering Down" to grey
-                "ROBOT_POWER_OFF" -> "Power Off" to grey
-                "ROBOT_POWER_UP" -> "Powering Up" to yellow
-                else -> (raw.s("robotStatus") ?: "Unknown") to grey
+                "ROBOT_CAT_DETECT" -> t("Cat Detected") to yellow
+                "ROBOT_CAT_DETECT_DELAY" -> t("Cat Sensor Timing") to yellow
+                "ROBOT_CLEAN", "ROBOT_FIND_DUMP" -> t("Cycling") to yellow
+                "ROBOT_EMPTY" -> t("Empty Cycle") to yellow
+                "ROBOT_BONNET" -> t("Bonnet Removed") to red
+                "ROBOT_POWER_DOWN" -> t("Powering Down") to grey
+                "ROBOT_POWER_OFF" -> t("Power Off") to grey
+                "ROBOT_POWER_UP" -> t("Powering Up") to yellow
+                else -> (raw.s("robotStatus") ?: t("Unknown")) to grey
             }
         }
 
     val litterLabel
         get() = when (litterState) {
-            "OPTIMAL" -> "Optimal"; "OVERFILL" -> "Overfilled"; "REFILL" -> "Refill"
-            "LOW" -> "Low"; "EMPTY" -> "Empty"; else -> "—"
+            "OPTIMAL" -> t("Optimal"); "OVERFILL" -> t("Overfilled"); "REFILL" -> t("Refill")
+            "LOW" -> t("Low"); "EMPTY" -> t("Empty"); else -> "—"
         }
 }
 
@@ -98,25 +98,25 @@ data class Pet(val raw: JsonObject) {
         get() {
             val b = raw.strings("breeds")
             return when {
-                b.isEmpty() -> "Unknown"
+                b.isEmpty() -> t("Unknown")
                 b.size > 1 -> "Mixed-breed"
                 else -> b[0].replace("_", " ").lowercase().split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
             }
         }
     val environment
-        get() = when (raw.s("environmentType")) { "INDOOR" -> "Indoor"; "OUTDOOR" -> "Outdoor"; "BOTH" -> "Indoor/Outdoor"; else -> null }
-    val genderLabel get() = when (gender) { "MALE" -> "Male"; "FEMALE" -> "Female"; else -> "" }
+        get() = when (raw.s("environmentType")) { "INDOOR" -> t("Indoor"); "OUTDOOR" -> t("Outdoor"); "BOTH" -> "Indoor/Outdoor"; else -> null }
+    val genderLabel get() = when (gender) { "MALE" -> t("Male"); "FEMALE" -> t("Female"); else -> "" }
     val fixedLabel
         get() = when (gender) {
-            "MALE" -> if (isFixed) "Neutered Male" else "Male"
-            "FEMALE" -> if (isFixed) "Spayed Female" else "Female"
+            "MALE" -> if (isFixed) t("Neutered Male") else t("Male")
+            "FEMALE" -> if (isFixed) t("Spayed Female") else t("Female")
             else -> "—"
         }
-    val diet get() = when (raw.s("diet")) { "WET_FOOD" -> "Wet Food"; "DRY_FOOD" -> "Dry Food"; "BOTH" -> "Wet & Dry Food"; else -> null }
+    val diet get() = when (raw.s("diet")) { "WET_FOOD" -> t("Wet Food"); "DRY_FOOD" -> t("Dry Food"); "BOTH" -> t("Wet & Dry Food"); else -> null }
     val health: String
         get() {
             val c = raw.strings("healthConcerns")
-            return if (c.isEmpty()) "Healthy - No Issues" else c.joinToString { it.replace("_", " ").lowercase().replaceFirstChar(Char::uppercase) }
+            return if (c.isEmpty()) t("Healthy - No Issues") else c.joinToString { it.replace("_", " ").lowercase().replaceFirstChar(Char::uppercase) }
         }
     val embeddedWeights: List<Reading>
         get() = raw.a("weightHistory").mapNotNull { r ->

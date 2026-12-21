@@ -24,6 +24,7 @@ import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSLocaleLanguageCode
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSLocale
@@ -54,6 +55,8 @@ import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 
 actual fun deviceCountry(): String = NSLocale.currentLocale.objectForKey(NSLocaleCountryCode) as? String ?: ""
+
+actual fun deviceLanguage(): String = NSLocale.currentLocale.objectForKey(NSLocaleLanguageCode) as? String ?: ""
 
 actual fun decodeImage(bytes: ByteArray, maxSide: Int): ImageBitmap? = runCatching {
     val img = Image.makeFromEncoded(bytes)

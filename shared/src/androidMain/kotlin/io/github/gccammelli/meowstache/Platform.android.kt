@@ -10,6 +10,8 @@ import java.io.File
 
 actual fun deviceCountry(): String = java.util.Locale.getDefault().country
 
+actual fun deviceLanguage(): String = java.util.Locale.getDefault().language
+
 actual fun decodeImage(bytes: ByteArray, maxSide: Int): ImageBitmap? {
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)

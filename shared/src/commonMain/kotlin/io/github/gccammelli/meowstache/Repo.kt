@@ -158,6 +158,10 @@ object Repo {
     }
 
     /** "Try the demo": made-up robot and cats, no account, nothing sent anywhere (see Demo.kt). */
+    /** The saved app language ("" = follow the device); [I18n] applies it. */
+    val language get() = prefs.getString("lang").orEmpty()
+    suspend fun setLanguage(code: String) { prefs.putString("lang", code.ifEmpty { null }); I18n.select(code) }
+
     val demo get() = prefs.getBoolean("demo", false)
     val signedIn get() = if (localMode) demo || secrets.get("haToken") != null else api.isLoggedIn || demo
     /** Background alert checks run for a real account: Whisker in cloud mode, Home Assistant in local mode; never the demo. */
@@ -165,7 +169,7 @@ object Repo {
     val introAccepted get() = prefs.getBoolean("intro", false)
     fun acceptIntro() = prefs.putBoolean("intro", true)
     fun email(): String = when {
-        localMode -> if (demo) "Demo Home Assistant" else prefs.getString("haUrl").orEmpty()
+        localMode -> if (demo) t("Demo Home Assistant") else prefs.getString("haUrl").orEmpty()
         demo -> DEMO_EMAIL
         else -> api.email
     }
@@ -315,9 +319,9 @@ object Repo {
     /** Merges a backup file into the current history; returns the number of weighings now on record. */
     suspend fun importBackup(text: String): Int = refreshLock.withLock {
         val b = backupJson.decodeFromString<Backup>(text)
-        require(b.app == "meowstache") { "Not a Meowstache backup" }
-        require(b.version <= BACKUP_VERSION) { "This backup was made by a newer Meowstache: update the app to restore it" }
-        require(b.owner == null || api.userId == null || b.owner == api.userId) { "This backup belongs to a different account" }
+        require(b.app == "meowstache") { t("Not a Meowstache backup") }
+        require(b.version <= BACKUP_VERSION) { t("This backup was made by a newer Meowstache: update the app to restore it") }
+        require(b.owner == null || api.userId == null || b.owner == api.userId) { t("This backup belongs to a different account") }
         state.update { st ->
             st.copy(
                 weights = (st.weights.keys + b.weights.keys).associateWith { merge(st.weights[it], b.weights[it].orEmpty()) },
@@ -751,12 +755,12 @@ object Repo {
     }
 
     fun signal(rssi: Int?) = when {
-        rssi == null -> "Unknown"; rssi >= -60 -> "Good"; rssi >= -72 -> "Fair"; else -> "Poor"
+        rssi == null -> t("Unknown"); rssi >= -60 -> t("Good"); rssi >= -72 -> t("Fair"); else -> t("Poor")
     }
 
     fun ageLabel(p: Pet, long: Boolean = false): String {
         val b = p.birthday ?: return ""
         val per = b.periodUntil(kotlinx.datetime.LocalDate.now())
-        return if (long) "${per.years} years ${per.months} months old" else "${per.years} yrs ${per.months} mos"
+        return if (long) t("{0} years {1} months old", per.years, per.months) else t("{0} yrs {1} mos", per.years, per.months)
     }
 }

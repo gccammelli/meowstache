@@ -136,16 +136,16 @@ fun weighingMinutes(acts: List<Act>, waitMin: Int): Map<Long, Double> {
 
 /** Official-app-style label for an activity row, or null for rows the official app hides. */
 fun actLabel(a: Act): String? = when (a.value) {
-    "robotCycleStatusIdle" -> "Cycle completed"
-    "litterHopperDispensed" -> "Litter dispensed"
-    "catWeight" -> "Weight recorded"
-    "robotStatusCatDetect" -> "Cat detected"
-    "robotCycleStateCatDetect" -> "Cycle interrupted"
-    "DFIFullFlagOn" -> "Waste drawer full"
-    "bonnetRemovedYes" -> "Bonnet removed"
-    "catDetectStuckLaser" -> "Cat sensor fault"
-    "powerTypeDC" -> "Battery backup"
-    "globeMotorFaultStatusFaultOvertorqueSlope" -> "Globe motor fault"
+    "robotCycleStatusIdle" -> t("Cycle completed")
+    "litterHopperDispensed" -> t("Litter dispensed")
+    "catWeight" -> t("Weight recorded")
+    "robotStatusCatDetect" -> t("Cat detected")
+    "robotCycleStateCatDetect" -> t("Cycle interrupted")
+    "DFIFullFlagOn" -> t("Waste drawer full")
+    "bonnetRemovedYes" -> t("Bonnet removed")
+    "catDetectStuckLaser" -> t("Cat sensor fault")
+    "powerTypeDC" -> t("Battery backup")
+    "globeMotorFaultStatusFaultOvertorqueSlope" -> t("Globe motor fault")
     else -> null // internal rows (dump, odometer, drawer %, …) the official app doesn't list
 }
 
@@ -282,40 +282,40 @@ fun robotAlerts(now: Long, r: RobotSnapshot, t: RobotTopics, zone: ZoneId = Zone
     fun ev(value: String, key: String, title: String, body: String) =
         recent.filter { it.value == value }.forEach { out += PetAlert("robot:$key:${r.serial}:${it.ts}", "", title, body) }
     if (t.usage) {
-        if (t.drawerFull) ev("DFIFullFlagOn", "drawer", "Waste drawer full", "$n's waste drawer is full. Empty it so cleaning cycles keep running.")
-        if (t.cycleComplete) ev("robotCycleStatusIdle", "cycle", "Clean cycle complete", "$n finished a clean cycle.")
-        if (t.cycleInterrupted) ev("robotCycleStateCatDetect", "interrupted", "Clean cycle interrupted", "$n paused a clean cycle because a cat was detected.")
-        if (t.catDetected) ev("robotStatusCatDetect", "detect", "Cat detected", "A cat just went into $n.")
+        if (t.drawerFull) ev("DFIFullFlagOn", "drawer", t("Waste drawer full"), t("{0}'s waste drawer is full. Empty it so cleaning cycles keep running.", n))
+        if (t.cycleComplete) ev("robotCycleStatusIdle", "cycle", t("Clean cycle complete"), t("{0} finished a clean cycle.", n))
+        if (t.cycleInterrupted) ev("robotCycleStateCatDetect", "interrupted", t("Clean cycle interrupted"), t("{0} paused a clean cycle because a cat was detected.", n))
+        if (t.catDetected) ev("robotStatusCatDetect", "detect", t("Cat detected"), t("A cat just went into {0}.", n))
         // One summary per visit, as soon as the cat is weighed. Its length is only known at the next clean cycle
         // (after the robot's cycle delay), so it's added then by quietly updating the same notification.
         if (t.visits) r.visits.filter { now - it.ts in 0 until 6 * 3_600_000L }.forEach { v ->
             val at = Instant.ofEpochMilli(v.ts).atZone(zone).toLocalTime()
             val key = "robot:visit:${r.serial}:${v.ts}"
             fun body(minutes: Double?) = listOfNotNull(v.weight, minutes?.let(::minSec), "at %02d:%02d".format(at.hour, at.minute)).joinToString(" · ")
-            out += PetAlert(key, "", "${v.pet ?: "A cat"} visited $n", body(null))
-            if (v.minutes != null) out += PetAlert("$key:length", "", "${v.pet ?: "A cat"} visited $n", body(v.minutes), slot = key, update = true)
+            out += PetAlert(key, "", t("{0} visited {1}", v.pet ?: t("A cat"), n), body(null))
+            if (v.minutes != null) out += PetAlert("$key:length", "", t("{0} visited {1}", v.pet ?: t("A cat"), n), body(v.minutes), slot = key, update = true)
         }
         if (t.lowLitter && r.litterState in setOf("LOW", "EMPTY", "REFILL"))
-            out += PetAlert("robot:litter:${r.serial}:${now.localDate(zone)}", "", "Low litter", "$n is low on litter. Top it up to the fill line.")
+            out += PetAlert("robot:litter:${r.serial}:${now.localDate(zone)}", "", t("Low litter"), t("{0} is low on litter. Top it up to the fill line.", n))
         if (t.maintenance && r.setup != null && now > r.setup) {
             val k = (now - r.setup) / (90 * DAY_MS)
-            if (k >= 1) out += PetAlert("robot:deepclean:${r.serial}:$k", "", "Time for a deep clean",
-                "It's been about 3 months: a full clean of the globe and base keeps the robot working well for longer.")
+            if (k >= 1) out += PetAlert("robot:deepclean:${r.serial}:$k", "", t("Time for a deep clean"),
+                t("It's been about 3 months: a full clean of the globe and base keeps the robot working well for longer."))
         }
     }
     if (t.errors) {
-        mapOf("bonnetRemovedYes" to "Bonnet removed", "catDetectStuckLaser" to "Cat sensor fault",
-            "globeMotorFaultStatusFaultOvertorqueSlope" to "Globe motor fault", "powerTypeDC" to "Running on battery backup",
-        ).forEach { (v, label) -> ev(v, "err:$v", "$n: $label", "$label reported by $n. Check the robot.") }
+        mapOf("bonnetRemovedYes" to t("Bonnet removed"), "catDetectStuckLaser" to t("Cat sensor fault"),
+            "globeMotorFaultStatusFaultOvertorqueSlope" to t("Globe motor fault"), "powerTypeDC" to t("Running on battery backup"),
+        ).forEach { (v, label) -> ev(v, "err:$v", "$n: $label", t("{0} reported by {1}. Check the robot.", label, n)) }
         if (!r.online) {
             val since = r.lastSeen ?: now
             val h = (now - since) / 3_600_000L
-            if (h >= 1) out += PetAlert("robot:offline:${r.serial}:$since:${if (h >= 24) 24 else 1}", "", "$n offline",
+            if (h >= 1) out += PetAlert("robot:offline:${r.serial}:$since:${if (h >= 24) 24 else 1}", "", t("{0} offline", n),
                 "⚠️ $n has been offline for ${if (h >= 24) "24 hours" else "1 hour"}. Check its connectivity.")
         }
     }
     if (t.updates && r.firmwareUpdate != null)
-        out += PetAlert("robot:fw:${r.serial}:${r.firmwareUpdate}", "", "Software update available", "A firmware update is available for $n: ${r.firmwareUpdate}.")
+        out += PetAlert("robot:fw:${r.serial}:${r.firmwareUpdate}", "", t("Software update available"), t("A firmware update is available for {0}: {1}.", n, r.firmwareUpdate))
     return out
 }
 
@@ -371,14 +371,14 @@ fun evaluateAlerts(
         val last = r.lastOrNull()?.ts
         if (s.noVisitEnabled && last != null && now - last >= s.noVisitDays * 86_400_000L) {
             val d = s.noVisitDays.toString().removeSuffix(".0")
-            out += PetAlert("novisit:$id:$last", id, "$name hasn't used the Litter-Robot",
-                "No visits from $name in the last $d day${if (s.noVisitDays > 1) "s" else ""}.")
+            out += PetAlert("novisit:$id:$last", id, t("{0} hasn't used the Litter-Robot", name),
+                t("No visits from {0} in the last {1} day{2}.", name, d, if (s.noVisitDays > 1) "s" else ""))
         }
         if (s.tooManyEnabled) {
             val n = r.count { now - it.ts in 0 until 86_400_000L }
             if (n > s.tooManyVisits) {
-                out += PetAlert("toomany:$id:$today", id, "$name is visiting a lot",
-                    "$name used the Litter-Robot $n times in the last 24 hours (limit ${s.tooManyVisits}).")
+                out += PetAlert("toomany:$id:$today", id, t("{0} is visiting a lot", name),
+                    t("{0} used the Litter-Robot {1} times in the last 24 hours (limit {2}).", name, n, s.tooManyVisits))
             }
         }
         val alertsOn = s.rangeAlerts[id] ?: continue
@@ -399,9 +399,9 @@ fun evaluateAlerts(
             val key = "range:$id:$day:$side"
             val on = "$name's average weight on ${day.dayOfMonth}/${day.monthValue} was ${fmt(cur)}"
             out += when (side) {
-                -1 -> PetAlert(key, id, "$name is below the healthy weight range", "$on, under the $span range.")
-                1 -> PetAlert(key, id, "$name is above the healthy weight range", "$on, over the $span range.")
-                else -> PetAlert(key, id, "$name is back in the healthy weight range", "$on, within $span.")
+                -1 -> PetAlert(key, id, t("{0} is below the healthy weight range", name), t("{0}, under the {1} range.", on, span))
+                1 -> PetAlert(key, id, t("{0} is above the healthy weight range", name), t("{0}, over the {1} range.", on, span))
+                else -> PetAlert(key, id, t("{0} is back in the healthy weight range", name), t("{0}, within {1}.", on, span))
             }
         }
     }
@@ -432,7 +432,10 @@ data class DayStats(val day: LocalDate, val visits: List<Visit>) {
 fun dayStats(readings: List<Reading>, durations: Map<Long, Double>, day: LocalDate, zone: ZoneId = ZoneId.systemDefault()) =
     DayStats(day, readings.filter { it.ts.localDate(zone) == day }.map { Visit(it.ts, it.lbs, durations[it.ts]) })
 
-enum class Metric(val label: String) { VISITS("Visits"), WEIGHT("Weight"), DURATION("Duration") }
+enum class Metric {
+    VISITS, WEIGHT, DURATION;
+    val label get() = when (this) { VISITS -> t("Visits"); WEIGHT -> t("Weight"); DURATION -> t("Duration") }
+}
 
 /** A day that stands out from the pet's own previous 4 weeks. */
 data class Pattern(val metric: Metric, val day: LocalDate, val baseline: Double, val value: Double, val significant: Boolean) {
@@ -440,12 +443,12 @@ data class Pattern(val metric: Metric, val day: LocalDate, val baseline: Double,
     /** Stable id for dismissing it: one pattern per pet, metric and day. */
     fun key(petId: String) = "$petId|$metric|$day"
     fun text(weight: (Double) -> String): String {
-        val dir = if (up) "Increased" else "Decreased"
+        val dir = if (up) t("Increased") else t("Decreased")
         val from = when (metric) { Metric.WEIGHT -> weight(baseline); Metric.DURATION -> "%.0f min".format(baseline); else -> "%.0f".format(baseline) }
         val to = when (metric) { Metric.WEIGHT -> weight(value); Metric.DURATION -> "%.0f min".format(value); else -> "%.0f".format(value) }
         val ratio = if (baseline > 0) value / baseline else 0.0
         val size = if (metric != Metric.WEIGHT && ratio >= 2) "%.0fX".format(ratio) else "%.0f%%".format(kotlin.math.abs(ratio - 1) * 100)
-        return "${metric.label}: $dir $size from $from to $to"
+        return t("{0}: {1} {2} from {3} to {4}", metric.label, dir, size, from, to)
     }
 }
 
@@ -485,9 +488,9 @@ fun detectPatterns(readings: List<Reading>, durations: Map<Long, Double>, day: L
 
 /** One line per pet for the daily recap notification. */
 fun recapLine(name: String, s: DayStats, weight: (Double) -> String, zone: ZoneId = ZoneId.systemDefault()): String {
-    if (s.visits.isEmpty()) return "$name: no visits"
+    if (s.visits.isEmpty()) return t("{0}: no visits", name)
     val parts = listOfNotNull(
-        "${s.visits.size} visit${if (s.visits.size > 1) "s" else ""}",
+        t("{0} visit{1}", s.visits.size, if (s.visits.size > 1) "s" else ""),
         s.meanLbs?.let(weight),
         s.totalMinutes?.let(::minSec),
         s.peakHour(zone)?.let { "peak ${hourLabel(it)}" },

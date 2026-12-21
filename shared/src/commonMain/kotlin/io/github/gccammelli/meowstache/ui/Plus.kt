@@ -91,9 +91,9 @@ fun PatternLine(p: Pattern, onDismiss: (() -> Unit)? = null) = Row(Modifier.fill
         Text(p.text { Repo.weight(it) }, color = W.Text, fontSize = 12.sp)
         Text("${p.day.dayOfMonth}/${p.day.monthValue}", color = W.Text2, fontSize = 11.sp)
     }
-    Text(if (p.significant) "Significant" else "Notable", color = if (p.significant) W.Text else W.Text2,
+    Text(if (p.significant) t("Significant") else t("Notable"), color = if (p.significant) W.Text else W.Text2,
         fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
-    if (onDismiss != null) Icon(Icons.Filled.Close, "Dismiss", tint = W.Text2,
+    if (onDismiss != null) Icon(Icons.Filled.Close, t("Dismiss"), tint = W.Text2,
         modifier = Modifier.padding(start = 4.dp).clickable(onClick = onDismiss).padding(6.dp).size(18.dp))
 }
 
@@ -111,7 +111,7 @@ fun PatternFooter(b: List<Bucket>, range: Range, patterns: Map<LocalDate, List<P
 fun BetaBadge() = Text("BETA", color = Color(0xFF2B2B2B), fontSize = 10.sp, fontWeight = FontWeight.Bold,
     modifier = Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(W.Accent).padding(horizontal = 8.dp, vertical = 2.dp))
 
-/** "Patterns" card on a pet's insights: everything unusual in the last 30 days. */
+/** t("Patterns") card on a pet's insights: everything unusual in the last 30 days. */
 @Composable
 fun PatternsCard(s: AppState, petId: String) {
     val days = remember { (0..30).map { LocalDate.now().minusDays(it.toLong()) } }
@@ -120,10 +120,10 @@ fun PatternsCard(s: AppState, petId: String) {
     val shown = all.filter { it.key(petId) !in dismissed }
     WCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Patterns", color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); BetaBadge()
+            Text(t("Patterns"), color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); BetaBadge()
         }
-        Text("Days that differ from this pet's own previous 4 weeks.", color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
-        if (shown.isEmpty()) Text(if (all.isEmpty()) "Everything looks normal over the last 30 days." else "Nothing new over the last 30 days.",
+        Text(t("Days that differ from this pet's own previous 4 weeks."), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+        if (shown.isEmpty()) Text(if (all.isEmpty()) t("Everything looks normal over the last 30 days.") else t("Nothing new over the last 30 days."),
             color = W.Green, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         shown.take(6).forEach { p ->
             PatternLine(p) { Repo.updateLocal { l -> l.copy(dismissedPatterns = l.dismissedPatterns + p.key(petId)) } }
@@ -137,7 +137,7 @@ fun DurationCard(s: AppState, petId: String) {
     val r = s.readings(petId); val d = s.durations(petId)
     val days = remember { (0..30).map { LocalDate.now().minusDays(it.toLong()) } }
     val patterns = rememberPatterns(s, petId, days)
-    RangeChartCard(s.earliest(petId), title = "Visit Duration") { b, range ->
+    RangeChartCard(s.earliest(petId), title = t("Visit Duration")) { b, range ->
         val values = remember(r, d, b) {
             b.map { bk ->
                 val perDay = r.filter { it.ts.localDate() in bk.start..bk.end }.groupBy { it.ts.localDate() }
@@ -147,7 +147,7 @@ fun DurationCard(s: AppState, petId: String) {
         }
         Chart(values, b.map { it.label }, ChartKind.BARS, average = values.filterNotNull().takeIf { it.isNotEmpty() }?.average(),
             tooltip = { minSec(it) }, marks = marksFor(b, range, patterns, Metric.DURATION))
-        Legend("Minutes" to W.Teal, "Average" to W.Purple)
+        Legend(t("Minutes") to W.Teal, t("Average") to W.Purple)
         PatternFooter(b, range, patterns, Metric.DURATION)
     }
 }
@@ -170,12 +170,12 @@ fun TimeOfVisitCard(s: AppState, petId: String) {
         }
     }
     WCard(Modifier.fillMaxWidth()) {
-        Text("Time of Visit", color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
-        WTabs(listOf("Week", "Month"), if (month) 1 else 0, { month = it == 1 })
+        Text(t("Time of Visit"), color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 8.dp))
+        WTabs(listOf(t("Week"), t("Month")), if (month) 1 else 0, { month = it == 1 })
         PeriodNav(rangeTitleFor(days.first(), days.last()), canBack = s.earliest(petId)?.let { days.first() > it } ?: false,
             canForward = offset > 0, { offset++ }, { offset-- })
         TimeOfVisitChart(days.map { if (month) "${it.dayOfMonth}" else it.dayOfWeek.shortName() }, points)
-        Text("Bubble size shows how long each visit lasted.", color = W.Text2, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        Text(t("Bubble size shows how long each visit lasted."), color = W.Text2, fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
     }
 }
 
@@ -185,10 +185,10 @@ fun rangeTitleFor(a: LocalDate, b: LocalDate) = io.github.gccammelli.meowstache.
 @Composable
 fun PeriodNav(title: String, canBack: Boolean, canForward: Boolean, back: () -> Unit, forward: () -> Unit, arrows: Boolean = true) {
     Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (arrows) Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous", tint = if (canBack) W.Text else W.Off,
+        if (arrows) Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, t("Previous"), tint = if (canBack) W.Text else W.Off,
             modifier = Modifier.size(30.dp).clickable(enabled = canBack, onClick = back))
         Text(title, color = W.Text, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        if (arrows) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next", tint = if (canForward) W.Text else W.Off,
+        if (arrows) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, t("Next"), tint = if (canForward) W.Text else W.Off,
             modifier = Modifier.size(30.dp).clickable(enabled = canForward, onClick = forward))
     }
 }
@@ -206,8 +206,8 @@ fun DailyRecapScreen(nav: NavHostController) {
     val day = LocalDate.ofEpochDay(selected)
     val earliest = s.pets.mapNotNull { s.earliest(it.id) }.minOrNull()
     Screen({
-        BackTopBar("Daily Recap", { nav.popBackStack() }) {
-            Icon(Icons.Filled.Settings, "Recap settings", tint = W.Text, modifier = Modifier.size(26.dp).clickable { settings = true })
+        BackTopBar(t("Daily Recap"), { nav.popBackStack() }) {
+            Icon(Icons.Filled.Settings, t("Recap settings"), tint = W.Text, modifier = Modifier.size(26.dp).clickable { settings = true })
         }
     }) {
         Scroll {
@@ -215,7 +215,7 @@ fun DailyRecapScreen(nav: NavHostController) {
             val flagged = s.pets.flatMap { p -> rememberPatterns(s, p.id, week).filterValues { it.isNotEmpty() }.keys }.toSet()
             WCard(Modifier.fillMaxWidth(), pad = 10.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous week", tint = if (earliest == null || week.first() > earliest) W.Text else W.Off,
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, t("Previous week"), tint = if (earliest == null || week.first() > earliest) W.Text else W.Off,
                         modifier = Modifier.size(26.dp).clickable(enabled = earliest == null || week.first() > earliest) { weekOffset++; selected = LocalDate.now().minusDays(7L * weekOffset).toEpochDay() })
                     week.forEach { d ->
                         val sel = d == day
@@ -229,7 +229,7 @@ fun DailyRecapScreen(nav: NavHostController) {
                             Text("%02d".format(d.dayOfMonth), color = c, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next week", tint = if (weekOffset > 0) W.Text else W.Off,
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, t("Next week"), tint = if (weekOffset > 0) W.Text else W.Off,
                         modifier = Modifier.size(26.dp).clickable(enabled = weekOffset > 0) { weekOffset--; selected = LocalDate.now().minusDays(7L * weekOffset).toEpochDay() })
                 }
             }
@@ -246,18 +246,18 @@ fun DailyRecapScreen(nav: NavHostController) {
                     Spacer(Modifier.height(10.dp))
                     val (wv, wu) = splitWeight(st.meanLbs)
                     Row {
-                        RecapStat(wv, wu, "Weight", Modifier.weight(1f))
-                        RecapStat("${st.visits.size}", "", "Visits", Modifier.weight(1f))
+                        RecapStat(wv, wu, t("Weight"), Modifier.weight(1f))
+                        RecapStat("${st.visits.size}", "", t("Visits"), Modifier.weight(1f))
                     }
                     Row {
-                        RecapStat(st.totalMinutes?.let { "%.0f".format(it) } ?: "—", "mins", "Duration", Modifier.weight(1f))
+                        RecapStat(st.totalMinutes?.let { "%.0f".format(it) } ?: "—", "mins", t("Duration"), Modifier.weight(1f))
                         val peak = st.peakHour()?.let(::hourLabel)
-                        RecapStat(peak?.dropLast(2) ?: "—", peak?.takeLast(2) ?: "", "Peak Visit Time", Modifier.weight(1f))
+                        RecapStat(peak?.dropLast(2) ?: "—", peak?.takeLast(2) ?: "", t("Peak Visit Time"), Modifier.weight(1f))
                     }
                     pats.forEach { PatternLine(it) }
                     if (st.visits.isNotEmpty()) {
                         Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(W.Row).padding(14.dp)) {
-                            Text("Visit Breakdown", color = W.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(t("Visit Breakdown"), color = W.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             st.visits.sortedByDescending { it.ts }.take(shown).forEach { v ->
                                 Row(Modifier.fillMaxWidth().clickable { nav.navigate("visit/${p.id}/${v.ts}") }.padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
@@ -268,7 +268,7 @@ fun DailyRecapScreen(nav: NavHostController) {
                                 }
                             }
                             if (st.visits.size > shown) Row(Modifier.clickable { shown = st.visits.size }.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("See More", color = W.Accent, fontSize = 12.sp); Icon(Icons.Filled.ExpandMore, null, tint = W.Accent, modifier = Modifier.size(18.dp))
+                                Text(t("See More"), color = W.Accent, fontSize = 12.sp); Icon(Icons.Filled.ExpandMore, null, tint = W.Accent, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -295,14 +295,14 @@ private fun RecapSettingsDialog(onDismiss: () -> Unit) {
     val a = Repo.alerts.collectAsState().value
     fun update(n: io.github.gccammelli.meowstache.AlertSettings) { Repo.setAlerts(n); ctx.scheduleAlerts() }
     AlertDialog(onDismissRequest = onDismiss, containerColor = W.Card,
-        title = { Text("Recap notifications", color = W.Text) },
+        title = { Text(t("Recap notifications"), color = W.Text) },
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Daily recap", color = W.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(t("Daily recap"), color = W.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Switch(a.recapEnabled, { update(a.copy(recapEnabled = it)) }, colors = SwitchDefaults.colors(checkedTrackColor = W.Blue))
                 }
-                Text("A summary of yesterday for every pet, each morning.", color = W.Text2, fontSize = 12.sp)
+                Text(t("A summary of yesterday for every pet, each morning."), color = W.Text2, fontSize = 12.sp)
                 if (a.recapEnabled) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(7, 8, 9, 10).forEach { h ->
                         Text(hourLabel(h), color = if (h == a.recapHour) Color(0xFF2B2B2B) else W.Text, fontSize = 12.sp,
@@ -312,13 +312,13 @@ private fun RecapSettingsDialog(onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Pattern alerts", color = W.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(t("Pattern alerts"), color = W.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     Switch(a.patternsEnabled, { update(a.copy(patternsEnabled = it)) }, colors = SwitchDefaults.colors(checkedTrackColor = W.Blue))
                 }
-                Text("Notify when a day is significantly different from normal.", color = W.Text2, fontSize = 12.sp)
+                Text(t("Notify when a day is significantly different from normal."), color = W.Text2, fontSize = 12.sp)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done", color = W.Accent) } })
+        confirmButton = { TextButton(onClick = onDismiss) { Text(t("Done"), color = W.Accent) } })
 }
 
 // ---------- Visit Summary ----------
@@ -330,38 +330,38 @@ fun VisitSummaryScreen(nav: NavHostController, petId: String, ts: Long) {
     val v = s.readings(petId).firstOrNull { it.ts == ts } ?: return
     val minutes = s.durations(petId)[ts]
     val robot = s.robots.firstOrNull()
-    Screen({ BackTopBar("Visit Summary", { nav.popBackStack() }) }) {
+    Screen({ BackTopBar(t("Visit Summary"), { nav.popBackStack() }) }) {
         Scroll {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RobotArt(52.dp)
                 Column(Modifier.padding(start = 12.dp)) {
-                    Text(robot?.name ?: "Litter-Robot", color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(robot?.name ?: t("Litter-Robot"), color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(fmt(ts, "dd/MM h:mma").lowercase(), color = W.Text2, fontSize = 12.sp)
                 }
             }
-            Text("Bathroom Overview", color = W.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 14.dp))
+            Text(t("Bathroom Overview"), color = W.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 14.dp))
             WCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(p.name, color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Avatar(p.image, 48.dp)
                 }
                 Row(Modifier.padding(top = 12.dp)) {
-                    RecapStat(splitWeight(v.lbs).first, splitWeight(v.lbs).second, "Weight", Modifier.weight(1f))
-                    RecapStat(minutes?.let { "%.1f".format(it) } ?: "—", "min", "Duration", Modifier.weight(1f))
+                    RecapStat(splitWeight(v.lbs).first, splitWeight(v.lbs).second, t("Weight"), Modifier.weight(1f))
+                    RecapStat(minutes?.let { "%.1f".format(it) } ?: "—", "min", t("Duration"), Modifier.weight(1f))
                 }
-                if (unavailableShown()) Row(Modifier.padding(top = 10.dp).clickable { askUnavailable("Waste analysis") }, verticalAlignment = Alignment.CenterVertically) {
+                if (unavailableShown()) Row(Modifier.padding(top = 10.dp).clickable { askUnavailable(t("Waste analysis")) }, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.WaterDrop, null, tint = W.Muted, modifier = Modifier.size(20.dp))
                     Column(Modifier.padding(start = 8.dp)) {
                         Text("Waste analysis (urine / feces)", color = W.Muted, fontSize = 12.sp); NotAvailable()
                     }
                 }
             }
-            if (unavailableShown()) Text("Pictures & Videos", color = W.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 14.dp))
-            if (unavailableShown()) WCard(Modifier.fillMaxWidth(), onClick = { askUnavailable("Pictures and videos of a visit") }) {
+            if (unavailableShown()) Text(t("Pictures & Videos"), color = W.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 14.dp))
+            if (unavailableShown()) WCard(Modifier.fillMaxWidth(), onClick = { askUnavailable(t("Pictures and videos of a visit")) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Videocam, null, tint = W.Muted, modifier = Modifier.size(22.dp))
                     Column(Modifier.padding(start = 8.dp)) {
-                        Text("Needs a camera model (Litter-Robot 5 Pro)", color = W.Muted, fontSize = 12.sp); NotAvailable()
+                        Text(t("Needs a camera model (Litter-Robot 5 Pro)"), color = W.Muted, fontSize = 12.sp); NotAvailable()
                     }
                 }
             }

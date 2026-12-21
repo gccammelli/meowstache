@@ -36,6 +36,7 @@ class App : Application() {
 /** One alert check: refresh (incremental), evaluate every rule, post what's new. False if the refresh failed. */
 suspend fun checkAlerts(ctx: Context): Boolean {
     if (!Repo.alerts.value.anyCheckedRule) return true
+    I18n.select(Repo.language) // the worker runs without the UI, which normally loads the language
     // Full refresh: recaps and patterns need fresh activity for visit durations (incremental, so cheap).
     val (st, s) = refreshForAlerts { Repo.refresh(full = true) } ?: return false
     val t = s.robot

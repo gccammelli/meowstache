@@ -26,7 +26,7 @@ fun allAlerts(st: AppState, s: AlertSettings, now: Long = nowMs()): List<PetAler
     }
     if (s.patternsEnabled) for (p in st.pets) {
         detectPatterns(st.history[p.id].orEmpty(), st.durations(p.id), y).filter { it.significant }.forEach {
-            out += PetAlert("pattern:${p.id}:$y:${it.metric}", p.id, "${p.name}: unusual ${it.metric.label.lowercase()}", it.text(fmt))
+            out += PetAlert("pattern:${p.id}:$y:${it.metric}", p.id, t("{0}: unusual {1}", p.name, it.metric.label.lowercase()), it.text(fmt))
         }
     }
     out += st.robots.flatMap { r -> robotAlerts(now, r.snapshot(st), s.robot) }
