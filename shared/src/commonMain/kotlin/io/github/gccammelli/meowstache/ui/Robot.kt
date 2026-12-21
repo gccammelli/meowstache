@@ -257,7 +257,7 @@ private fun HistoryTab(r: Robot) {
         // CSV for spreadsheets: only ever add columns at the end, so existing sheets and formulas keep working.
         Pill(t("Download Activity"), {
             ctx.shareFile("text/csv", "${r.name}-activity.csv", "timestamp,event,label,value,pet,visit_min\n" + acts.joinToString("\n") { a ->
-                "${Instant.ofEpochMilli(a.ts)},${a.value},${actLabel(a) ?: ""},${a.actionValue ?: ""},${if (a.value == "catWeight") Repo.petForWeightAct(a)?.name ?: "" else ""},${visitMin[a.ts]?.let { "%.1f".format(it) } ?: ""}"
+                "${Instant.ofEpochMilli(a.ts)},${a.value},${csvField(I18n.english { actLabel(a) } ?: "")},${a.actionValue ?: ""},${csvField(if (a.value == "catWeight") Repo.petForWeightAct(a)?.name ?: "" else "")},${visitMin[a.ts]?.let { "%.1f".format(it) } ?: ""}"
             })
         }, Modifier.fillMaxWidth(), icon = { Icon(Icons.Filled.FileDownload, null, tint = Color(0xFF222222)) })
     }
@@ -764,7 +764,7 @@ private fun LocalSleepDialog(r: Robot, onDismiss: () -> Unit) {
         val m = if (isSleep) sl else wk
         val st = androidx.compose.material3.rememberTimePickerState(m / 60, m % 60, is24Hour = true)
         AlertDialog(onDismissRequest = { editing = null }, containerColor = W.Card,
-            title = { Text(if (isSleep) t("{0} sleep time", d) else t("{0} wake time", d), color = W.Text) },
+            title = { Text(if (isSleep) t("{0} sleep time", sleepDayLong(d)) else t("{0} wake time", sleepDayLong(d)), color = W.Text) },
             text = { androidx.compose.material3.TimeInput(st) },
             confirmButton = { TextButton(onClick = {
                 val t = st.hour * 60 + st.minute
@@ -803,6 +803,15 @@ private fun LocalSleepNowDialog(r: Robot, onDismiss: () -> Unit) {
             }) { Text(t("Save"), color = W.Accent) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel"), color = W.Text2) } })
+}
+
+/** A CSV field, quoted when it holds a comma, quote or line break. */
+internal fun csvField(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+
+/** A schedule day key ("Monday") as its translated name. */
+internal fun sleepDayLong(day: String) = when (day) {
+    "Monday" -> t("Monday"); "Tuesday" -> t("Tuesday"); "Wednesday" -> t("Wednesday"); "Thursday" -> t("Thursday")
+    "Friday" -> t("Friday"); "Saturday" -> t("Saturday"); "Sunday" -> t("Sunday"); else -> day
 }
 
 /** A schedule day key ("Monday") as its short translated name. */

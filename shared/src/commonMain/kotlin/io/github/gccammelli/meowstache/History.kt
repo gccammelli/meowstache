@@ -399,11 +399,11 @@ fun evaluateAlerts(
             val side = range.side(cur)
             if (side == range.side(daily.getValue(days[i - 1]))) continue
             val key = "range:$id:$day:$side"
-            val on = "$name's average weight on ${day.dayOfMonth}/${day.monthValue} was ${fmt(cur)}"
+            val d = day.dayOfMonth; val m = day.monthValue; val w = fmt(cur)
             out += when (side) {
-                -1 -> PetAlert(key, id, t("{0} is below the healthy weight range", name), t("{0}, under the {1} range.", on, span))
-                1 -> PetAlert(key, id, t("{0} is above the healthy weight range", name), t("{0}, over the {1} range.", on, span))
-                else -> PetAlert(key, id, t("{0} is back in the healthy weight range", name), t("{0}, within {1}.", on, span))
+                -1 -> PetAlert(key, id, t("{0} is below the healthy weight range", name), t("{0}'s average weight on {1}/{2} was {3}, under the {4} range.", name, d, m, w, span))
+                1 -> PetAlert(key, id, t("{0} is above the healthy weight range", name), t("{0}'s average weight on {1}/{2} was {3}, over the {4} range.", name, d, m, w, span))
+                else -> PetAlert(key, id, t("{0} is back in the healthy weight range", name), t("{0}'s average weight on {1}/{2} was {3}, within {4}.", name, d, m, w, span))
             }
         }
     }

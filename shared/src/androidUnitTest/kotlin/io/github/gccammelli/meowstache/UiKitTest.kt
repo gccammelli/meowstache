@@ -258,6 +258,11 @@ class PetNoteLabelTest {
         val traits = listOf("Affectionate", "Playful", "Independent", "Curious", "Bossy", "Hunter", "Shy", "Lazy", "Vocal", "Social")
         traits.forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.personalityLabel(it)) }
         org.junit.Assert.assertEquals("Custom", io.github.gccammelli.meowstache.ui.petNoteLabel("Custom"))
+        org.junit.Assert.assertEquals("plain", io.github.gccammelli.meowstache.ui.csvField("plain"))
+        org.junit.Assert.assertEquals("\"a,b\"", io.github.gccammelli.meowstache.ui.csvField("a,b"))
+        org.junit.Assert.assertEquals("\"say \"\"hi\"\"\"", io.github.gccammelli.meowstache.ui.csvField("say \"hi\""))
+        org.junit.Assert.assertEquals("\"x\ny\"", io.github.gccammelli.meowstache.ui.csvField("x\ny"))
+        listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Someday").forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.sleepDayLong(it)) }
         listOf("Monday" to "Mon", "Tuesday" to "Tue", "Wednesday" to "Wed", "Thursday" to "Thu", "Friday" to "Fri", "Saturday" to "Sat", "Sunday" to "Sun", "Someday" to "Som")
             .forEach { (d, short) -> org.junit.Assert.assertEquals(short, io.github.gccammelli.meowstache.ui.sleepDayShort(d)) }
         org.junit.Assert.assertEquals("Mystery", io.github.gccammelli.meowstache.ui.personalityLabel("Mystery"))

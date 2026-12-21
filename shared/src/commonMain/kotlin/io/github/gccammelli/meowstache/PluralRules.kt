@@ -38,7 +38,7 @@ fun pluralCategory(lang: String, n: Double): String {
             i % 100 in 11..99 -> "many"
             else -> "other"
         }
-        "he" -> if (whole && i == 1L) "one" else if (whole && i == 2L) "two" else "other"
+        "he" -> if (whole && i == 1L || !whole && i == 0L) "one" else if (whole && i == 2L) "two" else "other"
         else -> if (whole && i == 1L) "one" else "other"
     }
 }

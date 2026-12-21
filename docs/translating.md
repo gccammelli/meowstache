@@ -6,7 +6,7 @@ The English text in the source is the key. Every language is one flat JSON file,
 ```json
 {
   "Clear all": "Tout effacer",
-  "{0} visits": "{0} visites"
+  "Add a pet": "Ajouter un animal"
 }
 ```
 

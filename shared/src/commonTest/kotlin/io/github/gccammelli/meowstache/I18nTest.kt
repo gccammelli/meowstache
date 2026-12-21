@@ -15,6 +15,26 @@ class I18nTest {
         assertEquals("A {5}", t("{0} {5}", "A"))
     }
 
+    @Test fun nullValuesShowAsNullAndMissingOnesKeepTheirPlaceholder() {
+        assertEquals("ESP null / {1}", t("ESP {0} / {1}", null))
+        assertEquals("{99999999999}", t("{99999999999}", "x"))
+    }
+
+    @Test fun englishBlockIgnoresTheChosenLanguage() {
+        I18n.install("fr", mapOf("Clear all" to "Tout effacer"), mapOf("{0} visits" to mapOf("one" to "{0} visite", "other" to "{0} visites")))
+        try {
+            assertEquals("English", I18n.english { "English" })
+            assertEquals("Clear all", I18n.english { t("Clear all") })
+            assertEquals("1 visit", I18n.english { tp("{0} visit", "{0} visits", 1) })
+            assertEquals("2 visits", I18n.english { tp("{0} visit", "{0} visits", 2) })
+            assertEquals("Tout effacer", t("Clear all"))
+            assertEquals("1 visite", tp("{0} visit", "{0} visits", 1))
+        } finally { I18n.install("en", emptyMap()) }
+    }
+
+    @Test fun hebrewFractionsBelowOneAreOne() = assertEquals(listOf("one", "other", "one", "two"), cats0("he", 0.5, 1.5, 1.0, 2.0))
+    private fun cats0(lang: String, vararg n: Double) = n.map { pluralCategory(lang, it) }
+
     @Test fun nonStringJsonValuesAreIgnored() {
         val (strings, forms) = I18n.parse("""{"A": null, "B": 3, "C": true, "D": "ok", "E": {"one": null, "other": "x"}}""")
         assertEquals(mapOf("D" to "ok"), strings)

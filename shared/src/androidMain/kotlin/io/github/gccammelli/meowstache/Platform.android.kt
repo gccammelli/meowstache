@@ -10,7 +10,7 @@ import java.io.File
 
 actual fun deviceCountry(): String = java.util.Locale.getDefault().country
 
-actual fun deviceLanguage(): String = java.util.Locale.getDefault().language
+actual fun deviceLanguage(): String = when (val l = java.util.Locale.getDefault().language) { "iw" -> "he"; "in" -> "id"; "ji" -> "yi"; else -> l } // Android 8 still reports the old codes
 
 actual fun decodeImage(bytes: ByteArray, maxSide: Int): ImageBitmap? {
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }

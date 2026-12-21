@@ -32,7 +32,7 @@ def keys():
     """(texts, plurals): plain texts, and plural texts keyed by their English 'other' form."""
     texts, plurals = set(), set()
     for f in [f for d in srcs for f in d.rglob("*.kt")]:
-        src = re.sub(r'/\*.*?\*/|(?<!:)//[^\n]*', '', f.read_text(), flags=re.S)
+        src = re.sub(r'/\*.*?\*/|(?<!:)//[^\n]*', '', f.read_text(encoding="utf-8"), flags=re.S)
         for m in re.finditer(r'\btp\(\s*' + STR + r'\s*,\s*' + STR, src): plurals.add(unesc(m.group(2)))
         for m in re.finditer(r'\bt\(' + STR, src): texts.add(unesc(m.group(1)))
     return texts, plurals
@@ -52,19 +52,19 @@ def main():
         dest.mkdir(parents=True, exist_ok=True)
         f = dest / f"{code}.json"
         if f.exists(): sys.exit(f"{f} exists; use --fill")
-        f.write_text(json.dumps({x: empty(code, x in plurals) for x in sorted(everything)}, ensure_ascii=False, indent=2) + "\n")
+        f.write_text(json.dumps({x: empty(code, x in plurals) for x in sorted(everything)}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print("created", f); return
     bad = False
     for f in sorted(dest.glob("*.json")):
         lang = f.stem
-        d = json.loads(f.read_text())
+        d = json.loads(f.read_text(encoding="utf-8"))
         extra = sorted(d.keys() - everything)
         if "--fill" in sys.argv:
             for k in everything:
                 if k not in d: d[k] = empty(lang, k in plurals)
                 elif k in plurals and isinstance(d[k], dict):
                     for c in categories(lang): d[k].setdefault(c, "")
-            f.write_text(json.dumps(dict(sorted(d.items())), ensure_ascii=False, indent=2) + "\n")
+            f.write_text(json.dumps(dict(sorted(d.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         todo = [k for k in everything if not done(d.get(k), lang)]
         print(f"{lang}: {len(everything) - len(todo)}/{len(everything)} translated, {len(extra)} no longer used")
         for e in extra: print("  unused:", repr(e))
