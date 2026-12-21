@@ -176,7 +176,7 @@ fun ErrorBanner() {
 // ---------- main tabs ----------
 
 private data class Tab(val label: String, val icon: ImageVector)
-private val TABS = listOf(
+private val TABS get() = listOf(
     Tab(t("Home"), Icons.Filled.Home), Tab(t("Insights"), Icons.Filled.BarChart), Tab(t("Devices"), Icons.Filled.Inventory2),
     Tab(t("Pets"), Icons.Filled.Pets), Tab(t("Shop"), Icons.Filled.ShoppingBag),
 )
@@ -686,12 +686,12 @@ fun PetProfileScreen(nav: NavHostController, id: String) {
                 InfoRow(Icons.Filled.CalendarMonth, t("Age"), Repo.ageLabel(p, long = true).ifBlank { "—" })
                 InfoRow(Icons.Filled.Pets, t("Breed"), p.breed)
                 InfoRow(Icons.Filled.Favorite, t("Adoption Day (Optional)"), p.adoption?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "—")
-                InfoRow(Icons.Filled.Description, t("Adoption Details"), notes.adoptionDetails.ifBlank { t("Tap to add") }) { edit = "adoption" }
+                InfoRow(Icons.Filled.Description, t("Adoption Details"), petNoteLabel(notes.adoptionDetails).ifBlank { t("Tap to add") }) { edit = "adoption" }
                 InfoRow(Icons.Filled.MonitorHeart, t("Health Issues"), p.health)
                 InfoRow(Icons.Filled.Restaurant, t("Diet"), p.diet)
-                InfoRow(Icons.Filled.Schedule, t("Feeding Time"), notes.feedingTime.ifBlank { t("Tap to add") }) { edit = "feeding" }
+                InfoRow(Icons.Filled.Schedule, t("Feeding Time"), petNoteLabel(notes.feedingTime).ifBlank { t("Tap to add") }) { edit = "feeding" }
                 InfoRow(Icons.Filled.Park, t("Environment"), p.environment)
-                InfoRow(Icons.Filled.EmojiEmotions, t("Personality"), notes.personality.joinToString(", ").ifBlank { t("Tap to add") }) { edit = "personality" }
+                InfoRow(Icons.Filled.EmojiEmotions, t("Personality"), notes.personality.joinToString(", ") { personalityLabel(it) }.ifBlank { t("Tap to add") }) { edit = "personality" }
             }
         }
         Box(Modifier.padding(start = 6.dp, top = 40.dp).size(40.dp).background(Color(0xCC1E1E1E), CircleShape).clickable { nav.popBackStack() },
@@ -703,11 +703,11 @@ fun PetProfileScreen(nav: NavHostController, id: String) {
         Repo.updateLocal { it.copy(petNotes = it.petNotes + (id to f(notes))) }
     val note = t("Saved on this phone; the official app keeps its own copy.")
     when (edit) {
-        "adoption" -> ChoiceDialog(t("Where did you get them?"), listOf("Breeder/Pet store", "Shelter/Rescue", "Friend/Family", "Found/Stray", t("Other")),
-            setOf(notes.adoptionDetails), { edit = null }, note) { v -> save { it.copy(adoptionDetails = v.first()) } }
-        "feeding" -> ChoiceDialog(t("When does {0} usually eat?", p.name), listOf(t("Free Feeding"), t("Specific Times"), t("Not Sure")),
-            setOf(notes.feedingTime), { edit = null }, note) { v -> save { it.copy(feedingTime = v.first()) } }
-        "personality" -> ChoiceDialog(t("Personality"), PERSONALITIES, notes.personality.toSet(), { edit = null }, note, multi = true) { v ->
+        "adoption" -> ChoiceDialog(t("Where did you get them?"), listOf("Breeder/Pet store", "Shelter/Rescue", "Friend/Family", "Found/Stray", "Other"),
+            setOf(notes.adoptionDetails), { edit = null }, note, label = ::petNoteLabel) { v -> save { it.copy(adoptionDetails = v.first()) } }
+        "feeding" -> ChoiceDialog(t("When does {0} usually eat?", p.name), listOf("Free Feeding", "Specific Times", "Not Sure"),
+            setOf(notes.feedingTime), { edit = null }, note, label = ::petNoteLabel) { v -> save { it.copy(feedingTime = v.first()) } }
+        "personality" -> ChoiceDialog(t("Personality"), PERSONALITIES, notes.personality.toSet(), { edit = null }, note, multi = true, label = ::personalityLabel) { v ->
             save { it.copy(personality = PERSONALITIES.filter { t -> t in v }) }
         }
         "range" -> RangeDialog(p.name, id, range ?: io.github.gccammelli.meowstache.WeightRange.around(p.referenceLbs?.takeIf { it > 0 } ?: yesterdayLbs(r) ?: 10.0, 0),
@@ -731,7 +731,22 @@ private fun MetricCard(title: String, label: String, value: String, onClick: () 
         }
     }
 
-private val PERSONALITIES = listOf(t("Affectionate"), t("Playful"), t("Independent"), t("Curious"), t("Bossy"), t("Hunter"), t("Shy"), t("Lazy"), t("Vocal"), t("Social"))
+/** Saved in English so a pet's traits (and backups) survive a language change; shown translated. */
+private val PERSONALITIES = listOf("Affectionate", "Playful", "Independent", "Curious", "Bossy", "Hunter", "Shy", "Lazy", "Vocal", "Social")
+
+/** Adoption and feeding choices are saved in English too; this shows them translated. */
+internal fun petNoteLabel(choice: String) = when (choice) {
+    "Breeder/Pet store" -> t("Breeder/Pet store"); "Shelter/Rescue" -> t("Shelter/Rescue"); "Friend/Family" -> t("Friend/Family")
+    "Found/Stray" -> t("Found/Stray"); "Other" -> t("Other")
+    "Free Feeding" -> t("Free Feeding"); "Specific Times" -> t("Specific Times"); "Not Sure" -> t("Not Sure")
+    else -> choice
+}
+
+internal fun personalityLabel(trait: String) = when (trait) {
+    "Affectionate" -> t("Affectionate"); "Playful" -> t("Playful"); "Independent" -> t("Independent"); "Curious" -> t("Curious")
+    "Bossy" -> t("Bossy"); "Hunter" -> t("Hunter"); "Shy" -> t("Shy"); "Lazy" -> t("Lazy"); "Vocal" -> t("Vocal"); "Social" -> t("Social")
+    else -> trait
+}
 
 @Composable
 private fun InfoRow(icon: ImageVector, label: String, value: String?, onClick: (() -> Unit)? = null) {

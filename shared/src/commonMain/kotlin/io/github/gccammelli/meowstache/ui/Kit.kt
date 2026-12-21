@@ -312,7 +312,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
 
 /** A titled list of options; [multi] keeps it open and toggles, otherwise a tap picks and closes. */
 @Composable
-fun ChoiceDialog(title: String, options: List<String>, selected: Set<String>, onDismiss: () -> Unit, note: String? = null, multi: Boolean = false, onPick: (Set<String>) -> Unit) {
+fun ChoiceDialog(title: String, options: List<String>, selected: Set<String>, onDismiss: () -> Unit, note: String? = null, multi: Boolean = false, label: (String) -> String = { it }, onPick: (Set<String>) -> Unit) {
     var sel by remember { mutableStateOf(selected) }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = W.Card,
@@ -323,7 +323,7 @@ fun ChoiceDialog(title: String, options: List<String>, selected: Set<String>, on
                     Row(Modifier.fillMaxWidth().clickable {
                         if (multi) sel = if (o in sel) sel - o else sel + o else { onPick(setOf(o)); onDismiss() }
                     }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(o, color = W.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(label(o), color = W.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                         if (o in sel) StatusDot(W.Accent, 14.dp)
                     }
                 }

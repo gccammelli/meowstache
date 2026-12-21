@@ -248,3 +248,19 @@ class LanguageLoadingTest {
         org.junit.Assert.assertEquals("en", I18n.active.takeIf { deviceLanguage() !in I18n.languages } ?: "en")
     }
 }
+
+class PetNoteLabelTest {
+    @org.junit.Test fun savedChoicesStayEnglishAndShowTranslated() {
+        val all = listOf("Breeder/Pet store", "Shelter/Rescue", "Friend/Family", "Found/Stray", "Other", "Free Feeding", "Specific Times", "Not Sure")
+        all.forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.petNoteLabel(it)) }
+        val traits = listOf("Affectionate", "Playful", "Independent", "Curious", "Bossy", "Hunter", "Shy", "Lazy", "Vocal", "Social")
+        traits.forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.personalityLabel(it)) }
+        org.junit.Assert.assertEquals("Custom", io.github.gccammelli.meowstache.ui.petNoteLabel("Custom"))
+        org.junit.Assert.assertEquals("Mystery", io.github.gccammelli.meowstache.ui.personalityLabel("Mystery"))
+        I18n.install("fr", mapOf("Shy" to "Timide", "Other" to "Autre"))
+        try {
+            org.junit.Assert.assertEquals("Timide", io.github.gccammelli.meowstache.ui.personalityLabel("Shy"))
+            org.junit.Assert.assertEquals("Autre", io.github.gccammelli.meowstache.ui.petNoteLabel("Other"))
+        } finally { I18n.install("en", emptyMap()) }
+    }
+}
