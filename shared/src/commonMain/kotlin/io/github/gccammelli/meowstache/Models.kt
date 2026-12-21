@@ -99,7 +99,7 @@ data class Pet(val raw: JsonObject) {
             val b = raw.strings("breeds")
             return when {
                 b.isEmpty() -> t("Unknown")
-                b.size > 1 -> "Mixed-breed"
+                b.size > 1 -> t("Mixed-breed")
                 else -> b[0].replace("_", " ").lowercase().split(" ").joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
             }
         }

@@ -241,8 +241,8 @@ private fun ModeChoice(nav: NavHostController) {
             badge?.let { Text(it, color = W.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp)) }
             Text(body, color = W.Text2, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
-        option("Whisker cloud", t("Default"), t("Sign in with your Litter-Robot account. Works with the Litter-Robot 4 as it comes from the factory."), false)
-        option("Local: Home Assistant", t("No cloud"), t("For robots running the community ESPHome firmware: Meowstache reads them through your own ") +
+        option(t("Whisker cloud"), t("Default"), t("Sign in with your Litter-Robot account. Works with the Litter-Robot 4 as it comes from the factory."), false)
+        option(t("Local: Home Assistant"), t("No cloud"), t("For robots running the community ESPHome firmware: Meowstache reads them through your own ") +
             t("Home Assistant, on your network. Works with any model the firmware supports."), true)
         Text(t("About the ESPHome firmware"), color = W.Accent, fontSize = 13.sp,
             modifier = Modifier.padding(top = 8.dp).clickable { ctx.openUrl(ESPHOME_FIRMWARE_URL) })

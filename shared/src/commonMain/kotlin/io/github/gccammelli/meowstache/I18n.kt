@@ -28,6 +28,11 @@ object I18n {
     /** The language in use: the choice, else the device's if we have it, else English. */
     val active: String get() = choice.ifEmpty { deviceLanguage() }.takeIf { it in languages } ?: "en"
 
+    /** Installs a ready-made table (tests and previews); [select] replaces it. */
+    fun install(code: String, strings: Map<String, String>, forms: Map<String, Map<String, String>> = emptyMap()) {
+        choice = code; table = strings; plurals = forms
+    }
+
     suspend fun select(code: String) {
         choice = code
         val (strings, forms) = load(active)

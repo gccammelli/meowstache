@@ -309,7 +309,7 @@ private fun ActivityRow(a: Act, pet: io.github.gccammelli.meowstache.Pet?, visit
             leading = { if (pet != null) Avatar(pet.image, 40.dp) else CircleIcon(Icons.Filled.Pets, W.Green, Color(0xFF2B2B2B), 40.dp) },
             title = {
                 Text(buildAnnotatedString {
-                    append("Weight recorded - "); withStyle(SpanStyle(color = W.Accent)) { append(Repo.weight(lbs).replace(" ", "")) }
+                    append(t("Weight recorded - ")); withStyle(SpanStyle(color = W.Accent)) { append(Repo.weight(lbs).replace(" ", "")) }
                 }, color = W.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             },
             lines = listOfNotNull(pet?.name ?: t("Unassigned"), visitMinutes?.let { t("Visit: ≈ {0}", minSec(it)) }, fmtAt(a.ts)),
@@ -449,7 +449,7 @@ fun DeviceSettingsScreen(nav: NavHostController, serial: String) {
                     Column(Modifier.weight(1f)) {
                         Text(r.name, color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         StatusLine(r.status, 12)
-                        Text("SN: ${r.serial}", color = W.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text(t("SN: {0}", r.serial), color = W.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                     RobotArt(104.dp)
                 }

@@ -9,7 +9,10 @@ import io.github.gccammelli.meowstache.ZoneId
 import io.github.gccammelli.meowstache.DateTimeFormatter
 import io.github.gccammelli.meowstache.Locale
 
-enum class Range(val label: String) { WEEK("Week"), MONTH("Month"), YEAR("Year"), ALL("All") }
+enum class Range {
+    WEEK, MONTH, YEAR, ALL;
+    val label get() = when (this) { WEEK -> t("Week"); MONTH -> t("Month"); YEAR -> t("Year"); ALL -> t("All") }
+}
 
 /** A chart column: readings with start <= day <= end fall into it. */
 data class Bucket(val start: LocalDate, val end: LocalDate, val label: String)

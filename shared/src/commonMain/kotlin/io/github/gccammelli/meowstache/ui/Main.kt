@@ -105,7 +105,7 @@ import io.github.gccammelli.meowstache.DateTimeFormatter
 
 // ---------- shared helpers ----------
 
-private val AT = DateTimeFormatter.ofPattern("dd/MM 'at' HH:mm")
+private val AT get() = DateTimeFormatter.ofPattern(t("dd/MM 'at' HH:mm"))
 fun fmtAt(ts: Long): String = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).format(AT)
 fun fmt(ts: Long, pattern: String): String = Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern(pattern))
 
@@ -280,14 +280,19 @@ private fun HomeTab(nav: NavHostController) {
 @Composable
 private fun Greeting(s: AppState) {
     val h = LocalTime.now().hour
-    val (word, icon) = when (h) { in 5..11 -> "morning" to Icons.Filled.WbTwilight; in 12..17 -> "afternoon" to Icons.Filled.WbSunny; else -> "evening" to Icons.Filled.NightsStay }
+    val name = s.firstName.takeIf { it.isNotBlank() }
+    val (greeting, icon) = when (h) {
+        in 5..11 -> (if (name == null) t("Good morning") else t("Good morning, {0}", name)) to Icons.Filled.WbTwilight
+        in 12..17 -> (if (name == null) t("Good afternoon") else t("Good afternoon, {0}", name)) to Icons.Filled.WbSunny
+        else -> (if (name == null) t("Good evening") else t("Good evening, {0}", name)) to Icons.Filled.NightsStay
+    }
     val pet = s.pets.takeIf { it.isNotEmpty() }?.let { it[(LocalDate.now().toEpochDay() % it.size).toInt()] }
     WCard(Modifier.fillMaxWidth(), pad = 12.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(pet?.image, 32.dp)
             Column(Modifier.padding(start = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t("Good {0}{1}", word, if (s.firstName.isNotBlank()) ", ${s.firstName}" else ""), color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(greeting, color = W.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Icon(icon, null, tint = W.Accent, modifier = Modifier.padding(start = 6.dp).size(18.dp))
                 }
                 pet?.let { Text(t("Tell {0} we said hi!", it.name), color = W.Text, fontSize = 13.sp) }
@@ -776,7 +781,7 @@ fun ScaleDetailsScreen(nav: NavHostController, id: String) {
             HistoryList(t("Recent Weight History"), r.asReversed(), shown, { shown += 20 }) { it ->
                 EventRow(leading = { Avatar(p.image, 40.dp) }, title = {
                     Text(buildAnnotatedString {
-                        append("Weight recorded - "); withStyle(SpanStyle(color = W.Accent)) { append(Repo.weight(it.lbs)) }
+                        append(t("Weight recorded - ")); withStyle(SpanStyle(color = W.Accent)) { append(Repo.weight(it.lbs)) }
                     }, color = W.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }, lines = listOfNotNull(p.name, durations[it.ts]?.let { m -> t("Visit: ≈ {0}", minSec(m)) }, fmtAt(it.ts)), trailing = { ClipButton(it.ts, durations[it.ts]) })
             }

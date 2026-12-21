@@ -117,7 +117,7 @@ fun MessageCenterScreen(nav: NavHostController) {
                                 Text(m.title, color = W.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                             }
                             Text(m.body, color = W.Text, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                            Text(fmt(m.ts, "d MMM yyyy 'at' HH:mm"), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            Text(fmt(m.ts, t("d MMM yyyy 'at' HH:mm")), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         }
                     }
                     HorizontalDivider(Modifier.padding(bottom = 18.dp), color = W.Line)
@@ -297,9 +297,9 @@ fun AboutScreen(nav: NavHostController) = Screen({ BackTopBar(t("App Version"), 
         Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { Brand(90) }
         WCard(Modifier.fillMaxWidth(), pad = 0.dp) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
-                KeyValue("Package", LocalPlatform.current.appId)
-                KeyValue("Version", LocalPlatform.current.appVersion)
-                KeyValue("Build", "${LocalPlatform.current.buildNumber}")
+                KeyValue(t("Package"), LocalPlatform.current.appId)
+                KeyValue(t("Version"), LocalPlatform.current.appVersion)
+                KeyValue(t("Build"), "${LocalPlatform.current.buildNumber}")
                 Text(t("Buy me a coffee"), color = W.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { ctx.openUrl(COFFEE) }.padding(top = 16.dp))
                 Text(t("Release Notes"), color = W.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,

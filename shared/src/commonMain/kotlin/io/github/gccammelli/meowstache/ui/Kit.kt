@@ -170,7 +170,7 @@ fun WCard(
 /** The tiny grey hint shown on controls the public API can't drive. */
 @Composable
 fun NotAvailable(modifier: Modifier = Modifier) =
-    Text("not available", modifier, color = W.Muted, fontSize = 10.sp, fontWeight = FontWeight.Normal)
+    Text(t("not available"), modifier, color = W.Muted, fontSize = 10.sp, fontWeight = FontWeight.Normal)
 
 /** Whether to show things only Whisker's own app can do (Account › Show unavailable features). */
 @Composable

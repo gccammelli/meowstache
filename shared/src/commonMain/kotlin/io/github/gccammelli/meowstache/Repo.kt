@@ -216,7 +216,7 @@ object Repo {
      * addresses only work at home). Away is remembered for 5 minutes, so it doesn't wait on home every time.
      */
     private suspend fun <T> viaHomeOrAway(f: suspend (HaBackend) -> T): T {
-        val home = clipsHa() ?: throw ApiException("Visit videos aren't connected")
+        val home = clipsHa() ?: throw ApiException(t("Visit videos aren't connected"))
         val away = clipsAway() ?: return f(home)
         if (nowMs() < awayUntil) return f(away)
         val atHome = runCatching { withTimeout(3_000) { f(home) } }
@@ -249,7 +249,7 @@ object Repo {
      * away from home. Returns the number of clips found.
      */
     suspend fun setVideos(folder: String, url: String? = null, rawToken: String? = null, awayUrl: String? = null): Int {
-        val f = folder.trim().trim('/').ifEmpty { throw ApiException("Enter the media folder's name") }
+        val f = folder.trim().trim('/').ifEmpty { throw ApiException(t("Enter the media folder's name")) }
         val token = rawToken.orEmpty().filterNot { it.isWhitespace() }
         val b = if (localMode) ha().backend else HaHttp(url.orEmpty(), token)
         val away = awayUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { HaHttp(it, if (localMode) secrets.get("haToken").orEmpty() else token) }
@@ -275,7 +275,7 @@ object Repo {
     private var ha: LocalHa? = null
     private fun ha(): LocalHa = ha ?: LocalHa(
         if (demo) FakeHomeAssistant()
-        else HaHttp(prefs.getString("haUrl") ?: throw AuthException("Not connected"), secrets.get("haToken") ?: throw AuthException("Not connected"))
+        else HaHttp(prefs.getString("haUrl") ?: throw AuthException(t("Not connected")), secrets.get("haToken") ?: throw AuthException(t("Not connected")))
     ).also { ha = it }
 
     /** Checks the address and token by loading the robots, then keeps them (token in the secret store). */
@@ -291,7 +291,7 @@ object Repo {
         loadCache()
         return found
     }
-    private fun demoOnly(): Nothing = throw ApiException("Demo mode: there's no real robot to control")
+    private fun demoOnly(): Nothing = throw ApiException(t("Demo mode: there's no real robot to control"))
 
     private fun loadCache() = runCatching { json.decodeFromString<HistoryCache>(files.read(CACHE)!!) }.getOrNull()?.let { c ->
         state.update { it.copy(weights = c.weights, acts = c.acts) }
@@ -481,7 +481,7 @@ object Repo {
         state.update { it.copy(loading = true, error = null) }
         try {
             if (localMode) return@withLock refreshLocal()
-            val uid = api.userId ?: throw AuthException("Not logged in")
+            val uid = api.userId ?: throw AuthException(t("Not logged in"))
             if (prefs.getString("owner") == null) prefs.putString("owner", uid)
             coroutineScope {
                 val user = async { runCatching { api.user() }.getOrNull() }
@@ -630,13 +630,13 @@ object Repo {
         if (demo) demoOnly()
         val r = api.gql(LR4_ENDPOINT, "mutation ToggleHopper(\$serial: String!, \$isRemoved: Boolean!) { toggleHopper(serial: \$serial, isRemoved: \$isRemoved) { success } }",
             mapOf("serial" to robot.serial, "isRemoved" to removed))
-        if (r.o("toggleHopper")?.b("success") != true) throw ApiException("Hopper not changed")
+        if (r.o("toggleHopper")?.b("success") != true) throw ApiException(t("Hopper not changed"))
         kotlinx.coroutines.delay(5000)
         refresh(full = false)
     }
 
     suspend fun triggerFirmwareUpdate(robot: Robot): Result<Boolean> = runCatching {
-        if (localMode) throw ApiException("Update the ESPHome firmware from Home Assistant or the ESPHome dashboard")
+        if (localMode) throw ApiException(t("Update the ESPHome firmware from Home Assistant or the ESPHome dashboard"))
         if (demo) demoOnly()
         api.gql(LR4_ENDPOINT, "mutation updateFirmware(\$serial: String!) { litterRobot4TriggerFirmwareUpdate(input: {serial: \$serial}) { isUpdateTriggered } }",
             mapOf("serial" to robot.serial)).o("litterRobot4TriggerFirmwareUpdate")?.b("isUpdateTriggered") == true
@@ -662,7 +662,7 @@ object Repo {
     /** Runs a Home Assistant change, then reloads what it touched. */
     /** Runs [block] against Home Assistant, waits a moment and refreshes, then runs [after] on the fresh state. */
     private suspend fun local(after: suspend () -> Unit = {}, block: suspend () -> Unit): Result<Unit> = runCatching {
-        if (!localMode) throw ApiException("Only with the ESPHome firmware (local mode)")
+        if (!localMode) throw ApiException(t("Only with the ESPHome firmware (local mode)"))
         block()
         kotlinx.coroutines.delay(1000)
         refresh(full = false)
@@ -690,7 +690,7 @@ object Repo {
             // other cats now, so a queued rename never works from what the earlier one changed.
             val cat = state.value.pets.firstOrNull { p -> p.haSlots().any { (it.first to it.second) in slots } } ?: pet
             val ids = renamedIds(cat, name)
-            if (ids.size > 1) return@withLock Result.failure(ApiException("A name starting with a robot's name would split ${cat.name} in two: pick another name"))
+            if (ids.size > 1) return@withLock Result.failure(ApiException(t("A name starting with a robot's name would split {0} in two: pick another name", cat.name)))
             val predicted = ids.singleOrNull() ?: haPetId(name)
             val others = state.value.pets.map { it.id }.toSet() - cat.id // a rename onto one of these merges two cats
             local(after = {
