@@ -244,7 +244,7 @@ private fun HomeTab(nav: NavHostController) {
             }
             if (robots.size == 1) Spacer(Modifier.weight(1f))
         }; Spacer(Modifier.height(14.dp)) } else s.robots.forEach { RobotCard(it) { nav.navigate("robot/${it.serial}") }; Spacer(Modifier.height(14.dp)) }
-        AddCard(t("Add a Device"))
+        AddCard(t("Add a Device"), device = true)
         Spacer(Modifier.height(16.dp))
         SectionHeader(t("Pets")) { LayoutGlyph(!petsGrid) { petsGrid = !petsGrid } }
         if (petsGrid) s.pets.chunked(2).forEach { row ->
@@ -347,7 +347,7 @@ fun RobotCard(r: io.github.gccammelli.meowstache.Robot, onClick: (() -> Unit)?) 
 
 /** t("Add a Device") / t("Add a pet"): not possible through the cloud API; in local mode a cat goes on a free tracker slot. */
 @Composable
-private fun AddCard(label: String) {
+private fun AddCard(label: String, device: Boolean = false) {
     val local = Repo.localMode
     var open by remember { mutableStateOf(false) }
     if (!local && !unavailableShown()) return
@@ -360,7 +360,7 @@ private fun AddCard(label: String) {
     }
     if (!open) return
     val ctx = LocalPlatform.current
-    if (label.contains("Device")) ConfirmDialog(t("Add a robot"),
+    if (device) ConfirmDialog(t("Add a robot"),
         t("A robot shows up here once it runs the ESPHome firmware and Home Assistant has adopted it (Settings › Devices, it's discovered automatically). ") +
             t("Flashing needs opening the robot; the firmware's guide has the steps."),
         t("Flashing guide"), { ctx.openUrl("$ESPHOME_FIRMWARE_URL/src/branch/main/docs/Litter%20Robot%204/Flashing%20Instructions.md") }, { open = false }, dismiss = t("Close"))
@@ -603,7 +603,7 @@ private fun DevicesTab(nav: NavHostController) {
     Scroll {
         ErrorBanner()
         s.robots.forEach { RobotCard(it) { nav.navigate("robot/${it.serial}") }; Spacer(Modifier.height(14.dp)) }
-        AddCard(t("Add a Device"))
+        AddCard(t("Add a Device"), device = true)
     }
 }
 

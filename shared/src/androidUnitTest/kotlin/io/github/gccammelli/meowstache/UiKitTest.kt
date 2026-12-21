@@ -256,6 +256,8 @@ class PetNoteLabelTest {
         val traits = listOf("Affectionate", "Playful", "Independent", "Curious", "Bossy", "Hunter", "Shy", "Lazy", "Vocal", "Social")
         traits.forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.personalityLabel(it)) }
         org.junit.Assert.assertEquals("Custom", io.github.gccammelli.meowstache.ui.petNoteLabel("Custom"))
+        listOf("Monday" to "Mon", "Tuesday" to "Tue", "Wednesday" to "Wed", "Thursday" to "Thu", "Friday" to "Fri", "Saturday" to "Sat", "Sunday" to "Sun", "Someday" to "Som")
+            .forEach { (d, short) -> org.junit.Assert.assertEquals(short, io.github.gccammelli.meowstache.ui.sleepDayShort(d)) }
         org.junit.Assert.assertEquals("Mystery", io.github.gccammelli.meowstache.ui.personalityLabel("Mystery"))
         I18n.install("fr", mapOf("Shy" to "Timide", "Other" to "Autre"))
         try {

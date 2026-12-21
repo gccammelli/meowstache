@@ -726,7 +726,7 @@ private fun LightsDialog(r: Robot, onDismiss: () -> Unit, run: (String, String?)
 private fun LocalSleepDialog(r: Robot, onDismiss: () -> Unit) {
     val ctx = LocalPlatform.current
     val scope = rememberCoroutineScope()
-    val names = listOf(t("Monday"), t("Tuesday"), t("Wednesday"), t("Thursday"), t("Friday"), t("Saturday"), t("Sunday"))
+    val names = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday") // the schedule's own keys: never translated
     val o = r.raw.o("weekdaySleepModeEnabled")
     val start = names.associateWith { d -> Triple(o?.o(d)?.b("isEnabled") == true, o?.o(d)?.i("sleepTime") ?: 22 * 60, o?.o(d)?.i("wakeTime") ?: 6 * 60) }
     var days by remember { mutableStateOf(start) }
@@ -739,7 +739,7 @@ private fun LocalSleepDialog(r: Robot, onDismiss: () -> Unit) {
                 names.forEach { d ->
                     val (on, sl, wk) = days.getValue(d)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-                        Text(d.take(3), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(44.dp))
+                        Text(sleepDayShort(d), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(44.dp))
                         Text(hhmm(sl), color = if (on) W.Accent else W.Muted, fontSize = 15.sp, modifier = Modifier.clickable { editing = d to true }.padding(8.dp))
                         Text("–", color = W.Text2)
                         Text(hhmm(wk), color = if (on) W.Accent else W.Muted, fontSize = 15.sp, modifier = Modifier.clickable { editing = d to false }.padding(8.dp))
@@ -805,6 +805,12 @@ private fun LocalSleepNowDialog(r: Robot, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel"), color = W.Text2) } })
 }
 
+/** A schedule day key ("Monday") as its short translated name. */
+internal fun sleepDayShort(day: String) = when (day) {
+    "Monday" -> t("Mon"); "Tuesday" -> t("Tue"); "Wednesday" -> t("Wed"); "Thursday" -> t("Thu")
+    "Friday" -> t("Fri"); "Saturday" -> t("Sat"); "Sunday" -> t("Sun"); else -> day.take(3)
+}
+
 /** The robot's sleep schedule as the official app shows it (weekdays / weekends). Read-only: the edit mutation isn't known. */
 @Composable
 private fun SleepDialog(r: Robot, onDismiss: () -> Unit) {
@@ -815,7 +821,7 @@ private fun SleepDialog(r: Robot, onDismiss: () -> Unit) {
         title = { Text(t("Sleep Mode"), color = W.Text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
             Column {
-                listOf(t("Weekdays") to t("Monday"), t("Weekends") to t("Saturday")).forEach { (label, d) ->
+                listOf(t("Weekdays") to "Monday", t("Weekends") to "Saturday").forEach { (label, d) ->
                     val o = day(d)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

@@ -32,13 +32,18 @@ object I18n {
 
     /** Installs a ready-made table (tests and previews); [select] replaces it. */
     fun install(code: String, strings: Map<String, String>, forms: Map<String, Map<String, String>> = emptyMap()) {
-        choice = code; loaded = code; table = strings; plurals = forms
+        generation++; choice = code; loaded = code; table = strings; plurals = forms
     }
 
+    private var generation = 0
+
     suspend fun select(code: String) {
+        val mine = ++generation
         choice = code
-        val (strings, forms) = load(active)
-        loaded = active
+        val language = active
+        val (strings, forms) = load(language)
+        if (mine != generation) return // a newer choice arrived while this file was loading
+        loaded = language
         table = strings
         plurals = forms
     }

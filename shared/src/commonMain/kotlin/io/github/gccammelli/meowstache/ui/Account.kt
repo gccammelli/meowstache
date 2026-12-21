@@ -192,7 +192,7 @@ fun AccountScreen(nav: NavHostController) {
                         r ?: return@openFile
                         scope.launch {
                             runCatching { Repo.importBackup(r.getOrThrow()) }
-                                .fold({ toast(t("Restored · %,d weighings on record").format(it)) }, { toast(t("Restore failed: {0}", it.message)) })
+                                .fold({ toast(t("Restored · {0} weighings on record", "%,d".format(it))) }, { toast(t("Restore failed: {0}", it.message)) })
                         }
                     }
                 },
