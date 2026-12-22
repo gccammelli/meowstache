@@ -80,9 +80,9 @@ data class YearMonth(val year: Int, val monthNumber: Int) : Comparable<YearMonth
     companion object { fun from(d: LocalDate) = YearMonth(d.year, d.monthNumber) }
 }
 
-fun DayOfWeek.shortName() = name.take(3).lowercase().replaceFirstChar { it.uppercase() }
-fun Month.shortName() = name.take(3).lowercase().replaceFirstChar { it.uppercase() }
-fun Month.fullName() = name.lowercase().replaceFirstChar { it.uppercase() }
+fun DayOfWeek.shortName() = when (this) { DayOfWeek.MONDAY -> t("Mon"); DayOfWeek.TUESDAY -> t("Tue"); DayOfWeek.WEDNESDAY -> t("Wed"); DayOfWeek.THURSDAY -> t("Thu"); DayOfWeek.FRIDAY -> t("Fri"); DayOfWeek.SATURDAY -> t("Sat"); DayOfWeek.SUNDAY -> t("Sun") }
+fun Month.shortName() = when (this) { Month.JANUARY -> t("Jan"); Month.FEBRUARY -> t("Feb"); Month.MARCH -> t("Mar"); Month.APRIL -> t("Apr"); Month.MAY -> t("May"); Month.JUNE -> t("Jun"); Month.JULY -> t("Jul"); Month.AUGUST -> t("Aug"); Month.SEPTEMBER -> t("Sep"); Month.OCTOBER -> t("Oct"); Month.NOVEMBER -> t("Nov"); Month.DECEMBER -> t("Dec") }
+fun Month.fullName() = when (this) { Month.JANUARY -> t("January"); Month.FEBRUARY -> t("February"); Month.MARCH -> t("March"); Month.APRIL -> t("April"); Month.MAY -> t("May"); Month.JUNE -> t("June"); Month.JULY -> t("July"); Month.AUGUST -> t("August"); Month.SEPTEMBER -> t("September"); Month.OCTOBER -> t("October"); Month.NOVEMBER -> t("November"); Month.DECEMBER -> t("December") }
 
 /** java.time.format.DateTimeFormatter for the patterns used here: d dd M MM MMM MMMM yy yyyy HH mm ss EEE and 'quoted' text. */
 class DateTimeFormatter private constructor(private val pattern: String) {

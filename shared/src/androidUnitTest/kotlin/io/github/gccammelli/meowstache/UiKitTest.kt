@@ -14,6 +14,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import io.github.gccammelli.meowstache.ui.*
+import kotlinx.coroutines.yield
+import kotlinx.coroutines.launch
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -221,4 +223,131 @@ class UiKitTest {
         draw()
     }
 
+}
+
+class GreetingTest {
+    @org.junit.Test fun greetsByHourAndName() {
+        org.junit.Assert.assertEquals("Good morning", io.github.gccammelli.meowstache.ui.greetingFor(7, null).first)
+        org.junit.Assert.assertEquals("Good morning, Alex", io.github.gccammelli.meowstache.ui.greetingFor(5, "Alex").first)
+        org.junit.Assert.assertEquals("Good afternoon", io.github.gccammelli.meowstache.ui.greetingFor(12, null).first)
+        org.junit.Assert.assertEquals("Good afternoon, Alex", io.github.gccammelli.meowstache.ui.greetingFor(17, "Alex").first)
+        org.junit.Assert.assertEquals("Good evening", io.github.gccammelli.meowstache.ui.greetingFor(3, null).first)
+        org.junit.Assert.assertEquals("Good evening, Alex", io.github.gccammelli.meowstache.ui.greetingFor(20, "Alex").first)
+    }
+}
+
+class LanguageLoadingTest {
+    @org.junit.Test fun selectingALanguageWithoutAFileKeepsEnglishAndEnglishNeedsNone() = kotlinx.coroutines.runBlocking {
+        I18n.languages["xx"] = "Test"
+        try {
+            I18n.select("xx") // listed but no file: English texts
+            org.junit.Assert.assertEquals("xx", I18n.choice)
+            org.junit.Assert.assertEquals("Clear all", t("Clear all"))
+        } finally {
+            I18n.languages.remove("xx")
+            I18n.select("")
+        }
+        org.junit.Assert.assertEquals("en", I18n.active.takeIf { deviceLanguage() !in I18n.languages } ?: "en")
+    }
+}
+
+class PetNoteLabelTest {
+    @org.junit.Test fun savedChoicesStayEnglishAndShowTranslated() {
+        val all = listOf("Breeder/Pet store", "Shelter/Rescue", "Friend/Family", "Found/Stray", "Other", "Free Feeding", "Specific Times", "Not Sure")
+        all.forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.petNoteLabel(it)) }
+        val traits = listOf("Affectionate", "Playful", "Independent", "Curious", "Bossy", "Hunter", "Shy", "Lazy", "Vocal", "Social")
+        traits.forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.personalityLabel(it)) }
+        org.junit.Assert.assertEquals("Custom", io.github.gccammelli.meowstache.ui.petNoteLabel("Custom"))
+        org.junit.Assert.assertEquals("plain", io.github.gccammelli.meowstache.ui.csvField("plain"))
+        org.junit.Assert.assertEquals("\"a,b\"", io.github.gccammelli.meowstache.ui.csvField("a,b"))
+        org.junit.Assert.assertEquals("\"say \"\"hi\"\"\"", io.github.gccammelli.meowstache.ui.csvField("say \"hi\""))
+        org.junit.Assert.assertEquals("\"x\ny\"", io.github.gccammelli.meowstache.ui.csvField("x\ny"))
+        org.junit.Assert.assertEquals("\"x\ry\"", io.github.gccammelli.meowstache.ui.csvField("x\ry"))
+        listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Someday").forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.sleepDayLong(it)) }
+        listOf("Monday" to "Mon", "Tuesday" to "Tue", "Wednesday" to "Wed", "Thursday" to "Thu", "Friday" to "Fri", "Saturday" to "Sat", "Sunday" to "Sun", "Someday" to "Som")
+            .forEach { (d, short) -> org.junit.Assert.assertEquals(short, io.github.gccammelli.meowstache.ui.sleepDayShort(d)) }
+        org.junit.Assert.assertEquals("Mystery", io.github.gccammelli.meowstache.ui.personalityLabel("Mystery"))
+        I18n.install("fr", mapOf("Shy" to "Timide", "Other" to "Autre"))
+        try {
+            org.junit.Assert.assertEquals("Timide", io.github.gccammelli.meowstache.ui.personalityLabel("Shy"))
+            org.junit.Assert.assertEquals("Autre", io.github.gccammelli.meowstache.ui.petNoteLabel("Other"))
+        } finally { I18n.install("en", emptyMap()) }
+    }
+}
+
+class MessageIconTest {
+    private fun icon(key: String, title: String) = io.github.gccammelli.meowstache.ui.messageIcon(Message(0, title, "", key = key)).first
+    @org.junit.Test fun iconComesFromTheAlertKeyNotTheTranslatedTitle() {
+        val bin = icon("robot:drawer:s:1", "Bac plein")
+        org.junit.Assert.assertSame(bin, icon("", "Waste drawer full"))
+        org.junit.Assert.assertSame(icon("robot:deepclean:s:1", "x"), icon("", "Time for a deep clean"))
+        org.junit.Assert.assertSame(icon("robot:fw:s:1", "x"), icon("", "Software update available"))
+        org.junit.Assert.assertNotSame(bin, icon("robot:cycle:s:1", "Clean cycle complete"))
+        org.junit.Assert.assertNotSame(bin, icon("", "Anything"))
+    }
+}
+
+class LanguageRaceTest {
+    /** A background check that read the old saved choice must not win over the one the user has just made. */
+    @org.junit.Test fun aStaleSavedChoiceNeverReplacesANewerOne() = kotlinx.coroutines.runBlocking {
+        val io = kotlinx.coroutines.Dispatchers.IO
+        val read = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        I18n.languages["xx"] = "Test"
+        try {
+            val background = launch(io) { I18n.select { read.countDown(); resume.await(); "xx" } }
+            read.await()
+            val user = launch(io) { I18n.select { "" } }
+            kotlinx.coroutines.delay(100) // time for the user's selection to finish, were it not waiting its turn
+            resume.countDown()
+            background.join(); user.join()
+            org.junit.Assert.assertEquals("", I18n.choice)
+        } finally {
+            resume.countDown()
+            I18n.languages.remove("xx")
+            I18n.select("")
+        }
+    }
+
+    @org.junit.Test fun aSlowerEarlierLoadNeverOverwritesANewerChoice() = kotlinx.coroutines.runBlocking {
+        val real = I18n.loader
+        I18n.languages["xx"] = "Test"
+        I18n.loader = { code -> if (code == "xx") { kotlinx.coroutines.delay(100); mapOf("Clear all" to "XX") to emptyMap() } else emptyMap<String, String>() to emptyMap() }
+        try {
+            val slow = launch { I18n.select("xx") }
+            yield()
+            I18n.select("") // newer choice: follow the device (English here)
+            slow.join()
+            org.junit.Assert.assertEquals("Clear all", t("Clear all"))
+            org.junit.Assert.assertEquals("", I18n.choice)
+            I18n.select("xx")
+            org.junit.Assert.assertEquals("XX", t("Clear all"))
+        } finally {
+            I18n.loader = real
+            I18n.languages.remove("xx")
+            I18n.select("")
+        }
+    }
+
+    @org.junit.Test fun unusualPatternTitlesNameTheMetric() {
+        org.junit.Assert.assertEquals("Mochi: unusual visits", unusualTitle("Mochi", Metric.VISITS))
+        org.junit.Assert.assertEquals("Mochi: unusual weight", unusualTitle("Mochi", Metric.WEIGHT))
+        org.junit.Assert.assertEquals("Mochi: unusual duration", unusualTitle("Mochi", Metric.DURATION))
+    }
+}
+
+class DeviceLanguageTest {
+    // Raw codes: from JDK 17 on, Locale("iw") already reports "he", so a Locale can't exercise the mapping.
+    @org.junit.Test fun legacyAndroidLanguageCodesAreNormalised() {
+        for ((code, expected) in listOf("iw" to "he", "in" to "id", "ji" to "yi", "fr" to "fr", "en" to "en"))
+            org.junit.Assert.assertEquals(expected, modernLanguage(code))
+    }
+
+    @org.junit.Test fun deviceLanguageFollowsTheDefaultLocale() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.FRENCH)
+            org.junit.Assert.assertEquals("fr", deviceLanguage())
+        } finally { java.util.Locale.setDefault(before) }
+    }
 }

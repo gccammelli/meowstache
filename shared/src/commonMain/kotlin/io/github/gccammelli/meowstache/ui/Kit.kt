@@ -170,7 +170,7 @@ fun WCard(
 /** The tiny grey hint shown on controls the public API can't drive. */
 @Composable
 fun NotAvailable(modifier: Modifier = Modifier) =
-    Text("not available", modifier, color = W.Muted, fontSize = 10.sp, fontWeight = FontWeight.Normal)
+    Text(t("not available"), modifier, color = W.Muted, fontSize = 10.sp, fontWeight = FontWeight.Normal)
 
 /** Whether to show things only Whisker's own app can do (Account › Show unavailable features). */
 @Composable
@@ -187,11 +187,11 @@ fun UnavailableDialog() {
     AlertDialog(
         onDismissRequest = close,
         containerColor = W.Card,
-        title = { Text("Only in Whisker's app", color = W.Text) },
-        text = { Text("$feature is only available in Whisker's official app: Whisker doesn't let other apps do it.\n\n" +
-            "You can hide everything like this; show it again any time in Account › Show unavailable features.", color = W.Text2) },
-        confirmButton = { TextButton(onClick = close) { Text("OK", color = W.Accent) } },
-        dismissButton = { TextButton(onClick = { Repo.setShowUnavailable(false); close() }) { Text("Hide unavailable features", color = W.Text2) } },
+        title = { Text(t("Only in Whisker's app"), color = W.Text) },
+        text = { Text(t("{0} is only available in Whisker's official app: Whisker doesn't let other apps do it.\n\n", feature) +
+            t("You can hide everything like this; show it again any time in Account › Show unavailable features."), color = W.Text2) },
+        confirmButton = { TextButton(onClick = close) { Text(t("OK"), color = W.Accent) } },
+        dismissButton = { TextButton(onClick = { Repo.setShowUnavailable(false); close() }) { Text(t("Hide unavailable features"), color = W.Text2) } },
     )
 }
 
@@ -202,14 +202,14 @@ fun MainTopBar(unread: Boolean, onBell: () -> Unit, onAccount: () -> Unit, onLog
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(44.dp).clickable(onClick = onBell), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Notifications, "Messages", tint = W.Text, modifier = Modifier.size(28.dp))
+            Icon(Icons.Filled.Notifications, t("Messages"), tint = W.Text, modifier = Modifier.size(28.dp))
             if (unread) Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(11.dp).background(W.Red, CircleShape))
         }
         Spacer(Modifier.weight(1f))
         Logo(36.dp, Modifier.clickable(onClick = onLogo))
         Spacer(Modifier.weight(1f))
         Box(Modifier.size(44.dp).clickable(onClick = onAccount), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.AccountCircle, "Account", tint = W.Text, modifier = Modifier.size(28.dp))
+            Icon(Icons.Filled.AccountCircle, t("Account"), tint = W.Text, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -221,7 +221,7 @@ fun BackTopBar(title: String, onBack: () -> Unit, action: (@Composable () -> Uni
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(52.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBackIos, "Back", tint = W.Text, modifier = Modifier.size(22.dp))
+            Icon(Icons.AutoMirrored.Filled.ArrowBackIos, t("Back"), tint = W.Text, modifier = Modifier.size(22.dp))
         }
         Text(title, Modifier.weight(1f), color = W.Text, fontSize = 19.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 1)
         Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) { action?.invoke() }
@@ -312,7 +312,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
 
 /** A titled list of options; [multi] keeps it open and toggles, otherwise a tap picks and closes. */
 @Composable
-fun ChoiceDialog(title: String, options: List<String>, selected: Set<String>, onDismiss: () -> Unit, note: String? = null, multi: Boolean = false, onPick: (Set<String>) -> Unit) {
+fun ChoiceDialog(title: String, options: List<String>, selected: Set<String>, onDismiss: () -> Unit, note: String? = null, multi: Boolean = false, label: (String) -> String = { it }, onPick: (Set<String>) -> Unit) {
     var sel by remember { mutableStateOf(selected) }
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = W.Card,
@@ -323,20 +323,20 @@ fun ChoiceDialog(title: String, options: List<String>, selected: Set<String>, on
                     Row(Modifier.fillMaxWidth().clickable {
                         if (multi) sel = if (o in sel) sel - o else sel + o else { onPick(setOf(o)); onDismiss() }
                     }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(o, color = W.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        Text(label(o), color = W.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
                         if (o in sel) StatusDot(W.Accent, 14.dp)
                     }
                 }
                 note?.let { Text(it, color = W.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
             }
         },
-        confirmButton = { if (multi) TextButton(onClick = { onPick(sel); onDismiss() }) { Text("Save", color = W.Accent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = W.Text2) } },
+        confirmButton = { if (multi) TextButton(onClick = { onPick(sel); onDismiss() }) { Text(t("Save"), color = W.Accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel"), color = W.Text2) } },
     )
 }
 
 @Composable
-fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = "Cancel") = AlertDialog(
+fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, dismiss: String = t("Cancel")) = AlertDialog(
     onDismissRequest = onDismiss,
     containerColor = W.Card,
     title = { Text(title, color = W.Text) },
@@ -351,7 +351,7 @@ fun InfoDialog(title: String, text: String, onDismiss: () -> Unit) = AlertDialog
     containerColor = W.Card,
     title = { Text(title, color = W.Text) },
     text = { Text(text, color = W.Text2) },
-    confirmButton = { TextButton(onClick = onDismiss) { Text("OK", color = W.Accent) } },
+    confirmButton = { TextButton(onClick = onDismiss) { Text(t("OK"), color = W.Accent) } },
 )
 
 // ---------- images ----------
@@ -689,7 +689,7 @@ fun Wheel(items: List<String>, initial: Int, onSelected: (Int) -> Unit, modifier
 
 
 /**
- * Premium "Time of Visit": one column per day, time of day top (midnight) to bottom (midnight),
+ * Premium t("Time of Visit"): one column per day, time of day top (midnight) to bottom (midnight),
  * a bubble per visit sized by how long it lasted.
  */
 @Composable

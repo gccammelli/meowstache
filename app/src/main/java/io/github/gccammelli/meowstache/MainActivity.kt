@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity(), PlatformUi {
             gravity = android.view.Gravity.CENTER
             addView(android.widget.ProgressBar(context))
             addView(android.widget.TextView(context).apply {
-                text = "Loading video…"; setTextColor(android.graphics.Color.WHITE); setPadding(0, 24, 0, 0)
+                text = t("Loading video…"); setTextColor(android.graphics.Color.WHITE); setPadding(0, 24, 0, 0)
             })
         }
         val box = android.widget.FrameLayout(this).apply {
@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity(), PlatformUi {
                 if (state == androidx.media3.common.Player.STATE_READY) loading.visibility = android.view.View.GONE
             }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                toast("Couldn't play the video"); dialog.dismiss()
+                toast(t("Couldn't play the video")); dialog.dismiss()
             }
         })
         val job = lifecycleScope.launch {
@@ -110,7 +110,7 @@ class MainActivity : ComponentActivity(), PlatformUi {
                 .onSuccess { urls ->
                     // Parts that are gone (deleted, a failed download) are left out: one would fail the whole video.
                     val direct = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { urls.map(::withoutMdns).filter(::available) }
-                    if (direct.isEmpty()) { toast("Couldn't play the video"); dialog.dismiss(); return@onSuccess }
+                    if (direct.isEmpty()) { toast(t("Couldn't play the video")); dialog.dismiss(); return@onSuccess }
                     // The parts of a visit play as one video: one progress bar across them, no gaps. Each part needs a
                     // placeholder length until it loads (Media3 refuses "unknown" for plain files); if joining them
                     // fails anyway, they play as a playlist.
@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity(), PlatformUi {
                     player.playWhenReady = true
                     player.prepare()
                 }
-                .onFailure { if (it !is kotlinx.coroutines.CancellationException) { toast("Couldn't open the video: ${it.message}"); dialog.dismiss() } }
+                .onFailure { if (it !is kotlinx.coroutines.CancellationException) { toast(t("Couldn't open the video: {0}", it.message)); dialog.dismiss() } }
         }
         dialog.setOnDismissListener { job.cancel(); player.release() }
         dialog.show()
@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity(), PlatformUi {
         val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = mime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }, "Export"))
+        }, t("Export")))
     }
 
     override fun saveFile(suggestedName: String, text: String, done: (Throwable?) -> Unit) {

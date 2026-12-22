@@ -48,7 +48,7 @@ interface PlatformUi {
      */
     fun playVideo(load: suspend () -> List<String>) {
         kotlinx.coroutines.MainScope().launch {
-            runCatching { load().first() }.onSuccess(::openUrl).onFailure { toast("Couldn't open the video: ${it.message}") }
+            runCatching { load().first() }.onSuccess(::openUrl).onFailure { toast(t("Couldn't open the video: {0}", it.message)) }
         }
     }
     /** Instant notifications need a background connection; only Android allows one (see LiveService). */
@@ -71,6 +71,9 @@ val LocalPlatform = staticCompositionLocalOf<PlatformUi> { error("No platform pr
 
 /** The device's country code ("GB", "US", …), for the default store region. */
 expect fun deviceCountry(): String
+
+/** The device's language code ("en", "fr", …), for the default app language. */
+expect fun deviceLanguage(): String
 
 /** Decodes an image, downscaled so its longest side is at most [maxSide] pixels. */
 expect fun decodeImage(bytes: ByteArray, maxSide: Int): ImageBitmap?

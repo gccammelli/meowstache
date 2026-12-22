@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CreditCard
@@ -91,24 +92,24 @@ import io.github.gccammelli.meowstache.WeightRange
 fun MessageCenterScreen(nav: NavHostController) {
     val msgs = Repo.messages.collectAsState().value
     LaunchedEffect(Unit) { Repo.markAllRead() }
-    Screen({ BackTopBar("Message Center", { nav.popBackStack() }) }) {
+    Screen({ BackTopBar(t("Message Center"), { nav.popBackStack() }) }) {
         Scroll {
             WCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Messages", color = W.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t("Messages"), color = W.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Box(Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(W.Accent).padding(horizontal = 10.dp, vertical = 2.dp)) {
                         Text("${msgs.size}", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("Clear all", color = W.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    Text(t("Clear all"), color = W.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.border(2.dp, W.Text, RoundedCornerShape(50)).clickable { Repo.clearMessages() }
                             .padding(horizontal = 18.dp, vertical = 6.dp))
                 }
                 HorizontalDivider(Modifier.padding(vertical = 16.dp), color = W.Line)
-                if (msgs.isEmpty()) Text("No messages. Robot and pet alerts you turn on in Account › Notifications show up here.", color = W.Muted, fontSize = 13.sp)
+                if (msgs.isEmpty()) Text(t("No messages. Robot and pet alerts you turn on in Account › Notifications show up here."), color = W.Muted, fontSize = 13.sp)
                 msgs.forEach { m ->
                     Row(Modifier.padding(bottom = 18.dp)) {
-                        val (ic, bg) = messageIcon(m.title)
+                        val (ic, bg) = messageIcon(m)
                         CircleIcon(ic, bg, Color.White, 34.dp)
                         Column(Modifier.padding(start = 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -116,7 +117,7 @@ fun MessageCenterScreen(nav: NavHostController) {
                                 Text(m.title, color = W.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                             }
                             Text(m.body, color = W.Text, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-                            Text(fmt(m.ts, "d MMM yyyy 'at' HH:mm"), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            Text(fmt(m.ts, t("d MMM yyyy 'at' HH:mm")), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         }
                     }
                     HorizontalDivider(Modifier.padding(bottom = 18.dp), color = W.Line)
@@ -127,10 +128,10 @@ fun MessageCenterScreen(nav: NavHostController) {
 }
 
 /** The official app's message icons: bell for status, bulb for tips, bin for the waste drawer. */
-private fun messageIcon(title: String) = when {
-    "drawer" in title.lowercase() -> Icons.Filled.Delete to W.Accent
-    "deep clean" in title.lowercase() -> Icons.Filled.Lightbulb to W.Accent
-    "update" in title.lowercase() -> Icons.Filled.SystemUpdate to W.Blue
+internal fun messageIcon(m: Message) = when {
+    ":drawer:" in m.key || (m.key.isEmpty() && "drawer" in m.title.lowercase()) -> Icons.Filled.Delete to W.Accent
+    ":deepclean:" in m.key || (m.key.isEmpty() && "deep clean" in m.title.lowercase()) -> Icons.Filled.Lightbulb to W.Accent
+    ":fw:" in m.key || (m.key.isEmpty() && "update" in m.title.lowercase()) -> Icons.Filled.SystemUpdate to W.Blue
     else -> Icons.Filled.Notifications to W.Green
 }
 
@@ -149,48 +150,49 @@ fun AccountScreen(nav: NavHostController) {
     var videos by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun toast(t: String) = ctx.toast(t)
-    Screen({ BackTopBar("Account", { nav.popBackStack() }) }) {
+    Screen({ BackTopBar(t("Account"), { nav.popBackStack() }) }) {
         Scroll {
             WCard(Modifier.fillMaxWidth(), onClick = { login = true }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("${s.firstName} ${s.lastName}".trim().ifBlank { "Account" }, color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("${s.firstName} ${s.lastName}".trim().ifBlank { t("Account") }, color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text(Repo.email(), color = W.Text, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     }
                     Chevron()
                 }
             }
-            if (!Repo.localMode) Group("Account", W.Accent) {
-                ListRow("Login Information", null, { login = true }, icon = Icons.Filled.AccountBox)
-                ListRow("Addresses", null, { ctx.openUrl(Repo.storeUrl("customer/address/")) }, icon = Icons.Filled.Home, divider = true)
-                ListRow("Payment Methods", null, { ctx.openUrl(Repo.storeUrl("vault/cards/listaction/")) }, icon = Icons.Filled.CreditCard, divider = true)
-                ListRow("Referral Dashboard", null, { ctx.openUrl("https://www.whisker.com/share") }, icon = Icons.Filled.Groups, divider = true)
+            if (!Repo.localMode) Group(t("Account"), W.Accent) {
+                ListRow(t("Login Information"), null, { login = true }, icon = Icons.Filled.AccountBox)
+                ListRow(t("Addresses"), null, { ctx.openUrl(Repo.storeUrl("customer/address/")) }, icon = Icons.Filled.Home, divider = true)
+                ListRow(t("Payment Methods"), null, { ctx.openUrl(Repo.storeUrl("vault/cards/listaction/")) }, icon = Icons.Filled.CreditCard, divider = true)
+                ListRow(t("Referral Dashboard"), null, { ctx.openUrl("https://www.whisker.com/share") }, icon = Icons.Filled.Groups, divider = true)
             }
-            if (!Repo.localMode) Group("Orders & Subscriptions", W.Green) {
-                ListRow("Orders", null, { ctx.openUrl(Repo.storeUrl("sales/order/history/")) }, icon = Icons.Filled.LocalShipping)
-                ListRow("Subscriptions", null, { ctx.openUrl(Repo.storeUrl("customer/subscriptions/")) }, icon = Icons.Filled.Autorenew, divider = true)
-                ListRow("Returns", null, { ctx.openUrl(Repo.storeUrl("returns")) }, icon = Icons.AutoMirrored.Filled.AssignmentReturn, divider = true)
+            if (!Repo.localMode) Group(t("Orders & Subscriptions"), W.Green) {
+                ListRow(t("Orders"), null, { ctx.openUrl(Repo.storeUrl("sales/order/history/")) }, icon = Icons.Filled.LocalShipping)
+                ListRow(t("Subscriptions"), null, { ctx.openUrl(Repo.storeUrl("customer/subscriptions/")) }, icon = Icons.Filled.Autorenew, divider = true)
+                ListRow(t("Returns"), null, { ctx.openUrl(Repo.storeUrl("returns")) }, icon = Icons.AutoMirrored.Filled.AssignmentReturn, divider = true)
             }
-            Group("Settings", W.Blue) {
-                ListRow("Notifications", null, { nav.navigate("notifications") }, icon = Icons.Filled.Notifications)
-                ListRow("Region", null, { nav.navigate("region") }, icon = Icons.Filled.Place, divider = true)
-                ListRow("App Version", null, { nav.navigate("about") }, icon = Icons.Filled.Pets, divider = true)
-                ListRow("Firmware Updates", null, { nav.navigate("firmware") }, icon = Icons.Filled.SystemUpdate, divider = true)
-                ListRow("Release Notes", null, { ctx.openUrl(releaseNotes(ctx.appVersion)) }, icon = Icons.Filled.Edit, divider = true)
-                ListRow("Measurement Units", null, { nav.navigate("units") }, icon = Icons.Filled.Straighten, divider = true)
-                ListRow("Back up history", "Save every weighing and setting to a file", {
-                    ctx.saveFile("meowstache-${LocalDate.now()}.json", Repo.exportBackup()) { e -> toast(if (e == null) "History backed up" else "Backup failed: ${e.message}") }
+            Group(t("Settings"), W.Blue) {
+                ListRow(t("Notifications"), null, { nav.navigate("notifications") }, icon = Icons.Filled.Notifications)
+                ListRow(t("Region"), null, { nav.navigate("region") }, icon = Icons.Filled.Place, divider = true)
+                ListRow(t("Language"), I18n.languages[I18n.active], { nav.navigate("language") }, icon = Icons.Filled.Language, divider = true)
+                ListRow(t("App Version"), null, { nav.navigate("about") }, icon = Icons.Filled.Pets, divider = true)
+                ListRow(t("Firmware Updates"), null, { nav.navigate("firmware") }, icon = Icons.Filled.SystemUpdate, divider = true)
+                ListRow(t("Release Notes"), null, { ctx.openUrl(releaseNotes(ctx.appVersion)) }, icon = Icons.Filled.Edit, divider = true)
+                ListRow(t("Measurement Units"), null, { nav.navigate("units") }, icon = Icons.Filled.Straighten, divider = true)
+                ListRow(t("Back up history"), t("Save every weighing and setting to a file"), {
+                    ctx.saveFile("meowstache-${LocalDate.now()}.json", Repo.exportBackup()) { e -> toast(if (e == null) t("History backed up") else t("Backup failed: {0}", e.message)) }
                 }, icon = Icons.Filled.Backup, divider = true)
-                if (!Repo.demo) ListRow("Visit Videos", Repo.clipsFolder?.let { "Home Assistant media › $it" } ?: "A camera clip for each visit, from Home Assistant", { videos = true },
+                if (!Repo.demo) ListRow(t("Visit Videos"), Repo.clipsFolder?.let { t("Home Assistant media › {0}", it) } ?: t("A camera clip for each visit, from Home Assistant"), { videos = true },
                     icon = Icons.Filled.Videocam, divider = true)
-                if (Repo.localMode) ListRow("Home Assistant diagnostics", "Save what Meowstache sees, to send with a bug report", { diag = true },
+                if (Repo.localMode) ListRow(t("Home Assistant diagnostics"), t("Save what Meowstache sees, to send with a bug report"), { diag = true },
                     icon = Icons.Filled.BugReport, divider = true)
-                ListRow("Restore history", "Merge a backup file into this phone", {
+                ListRow(t("Restore history"), t("Merge a backup file into this phone"), {
                     ctx.openFile { r ->
                         r ?: return@openFile
                         scope.launch {
                             runCatching { Repo.importBackup(r.getOrThrow()) }
-                                .fold({ toast("Restored · %,d weighings on record".format(it)) }, { toast("Restore failed: ${it.message}") })
+                                .fold({ toast(t("Restored · {0} weighings on record", "%,d".format(it))) }, { toast(t("Restore failed: {0}", it.message)) })
                         }
                     }
                 },
@@ -198,7 +200,7 @@ fun AccountScreen(nav: NavHostController) {
                 HorizontalDivider(color = W.Line, thickness = 1.dp)
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Article, null, tint = W.Icon, modifier = Modifier.padding(end = 16.dp).size(24.dp))
-                    Text("Show Blogs on Home", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(t("Show Blogs on Home"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Switch(Repo.showBlogs.collectAsState().value, Repo::setShowBlogs, colors = SwitchDefaults.colors(checkedTrackColor = W.Blue, checkedThumbColor = Color.White,
                         uncheckedTrackColor = Color(0xFFDDDDDD), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent))
                 }
@@ -206,8 +208,8 @@ fun AccountScreen(nav: NavHostController) {
                 var unavailableInfo by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.VisibilityOff, null, tint = W.Icon, modifier = Modifier.padding(end = 16.dp).size(24.dp))
-                    Text("Show unavailable features", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Outlined.Info, "Info", tint = W.Accent, modifier = Modifier.padding(start = 8.dp).size(20.dp).clickable { unavailableInfo = true })
+                    Text(t("Show unavailable features"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Outlined.Info, t("Info"), tint = W.Accent, modifier = Modifier.padding(start = 8.dp).size(20.dp).clickable { unavailableInfo = true })
                     Spacer(Modifier.weight(1f))
                     Switch(unavailableShown(), Repo::setShowUnavailable, colors = SwitchDefaults.colors(checkedTrackColor = W.Blue, checkedThumbColor = Color.White,
                         uncheckedTrackColor = Color(0xFFDDDDDD), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent))
@@ -215,63 +217,63 @@ fun AccountScreen(nav: NavHostController) {
                 if (unavailableInfo) AlertDialog(
                     onDismissRequest = { unavailableInfo = false },
                     containerColor = W.Card,
-                    title = { Text("Unavailable features", color = W.Text) },
-                    text = { Text("$APP_NAME can't fully replace Whisker's app: Whisker's cloud only lets other apps do some things, so features like " +
-                        "the sleep schedule, network setup or factory reset stay in the official app. They're shown greyed out as \"not available\", " +
-                        "or hidden with this switch.\n\nFor full control without Whisker's cloud, the community ESPHome firmware runs the robot through " +
-                        "your own Home Assistant, and $APP_NAME's local mode can then do everything.", color = W.Text2) },
-                    confirmButton = { TextButton(onClick = { unavailableInfo = false }) { Text("OK", color = W.Accent) } },
-                    dismissButton = { TextButton(onClick = { ctx.openUrl("https://codeberg.org/Joseph-DiGiovanni/esphome-litter-robot") }) { Text("About the firmware", color = W.Accent) } },
+                    title = { Text(t("Unavailable features"), color = W.Text) },
+                    text = { Text(t("{0} can't fully replace Whisker's app: Whisker's cloud only lets other apps do some things, so features like ", APP_NAME) +
+                        t("the sleep schedule, network setup or factory reset stay in the official app. They're shown greyed out as \"not available\", ") +
+                        t("or hidden with this switch.\n\nFor full control without Whisker's cloud, the community ESPHome firmware runs the robot through ") +
+                        t("your own Home Assistant, and {0}'s local mode can then do everything.", APP_NAME), color = W.Text2) },
+                    confirmButton = { TextButton(onClick = { unavailableInfo = false }) { Text(t("OK"), color = W.Accent) } },
+                    dismissButton = { TextButton(onClick = { ctx.openUrl("https://codeberg.org/Joseph-DiGiovanni/esphome-litter-robot") }) { Text(t("About the firmware"), color = W.Accent) } },
                 )
             }
-            Group("Support", W.Red) {
-                ListRow("Meowstache Privacy", "What this app stores and sends", { privacy = true }, icon = Icons.Filled.PrivacyTip)
-                ListRow("Email Meowstache", "meowstache.app@gmail.com", { ctx.openUrl("mailto:meowstache.app@gmail.com") }, icon = Icons.Filled.Email, divider = true)
-                ListRow("Report a Meowstache Issue", null, { ctx.openUrl("https://github.com/gccammelli/meowstache/issues") }, icon = Icons.Filled.BugReport, divider = true)
-                ListRow("Litter-Robot Support", "The manufacturer's help and contact page", { ctx.openUrl("https://www.litter-robot.com/support/#contact-us") }, icon = Icons.Filled.SupportAgent, divider = true)
-                ListRow("Litter-Robot FAQ", "The manufacturer's FAQ", { ctx.openUrl("https://www.litter-robot.com/faq.html") }, icon = Icons.AutoMirrored.Filled.Help, divider = true)
-                ListRow("Buy me a coffee", "Help keep Meowstache going", { ctx.openUrl(COFFEE) }, icon = Icons.Filled.LocalCafe, divider = true)
-                ListRow("Litter-Robot 4 Guide", "The manufacturer's setup guide", { ctx.openUrl("https://www.litter-robot.com/support/litter-robot-4/") }, icon = Icons.AutoMirrored.Filled.MenuBook, divider = true)
+            Group(t("Support"), W.Red) {
+                ListRow(t("Meowstache Privacy"), t("What this app stores and sends"), { privacy = true }, icon = Icons.Filled.PrivacyTip)
+                ListRow(t("Email Meowstache"), "meowstache.app@gmail.com", { ctx.openUrl("mailto:meowstache.app@gmail.com") }, icon = Icons.Filled.Email, divider = true)
+                ListRow(t("Report a Meowstache Issue"), null, { ctx.openUrl("https://github.com/gccammelli/meowstache/issues") }, icon = Icons.Filled.BugReport, divider = true)
+                ListRow(t("Litter-Robot Support"), t("The manufacturer's help and contact page"), { ctx.openUrl("https://www.litter-robot.com/support/#contact-us") }, icon = Icons.Filled.SupportAgent, divider = true)
+                ListRow(t("Litter-Robot FAQ"), t("The manufacturer's FAQ"), { ctx.openUrl("https://www.litter-robot.com/faq.html") }, icon = Icons.AutoMirrored.Filled.Help, divider = true)
+                ListRow(t("Buy me a coffee"), t("Help keep Meowstache going"), { ctx.openUrl(COFFEE) }, icon = Icons.Filled.LocalCafe, divider = true)
+                ListRow(t("Litter-Robot 4 Guide"), t("The manufacturer's setup guide"), { ctx.openUrl("https://www.litter-robot.com/support/litter-robot-4/") }, icon = Icons.AutoMirrored.Filled.MenuBook, divider = true)
             }
             Spacer(Modifier.height(20.dp))
-            Pill(if (Repo.demo) "Exit Demo" else "Log Out", {
+            Pill(if (Repo.demo) t("Exit Demo") else t("Log Out"), {
                 Repo.logout()
                 nav.navigate("welcome") { popUpTo(0) }
             }, Modifier.fillMaxWidth())
-            Text("Made with spite 💔\nV${LocalPlatform.current.appVersion}", color = W.Text, fontSize = 12.sp, textAlign = TextAlign.Center,
+            Text(t("Made with spite 💔\nV{0}", LocalPlatform.current.appVersion), color = W.Text, fontSize = 12.sp, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
         }
     }
     if (videos) VideosDialog { videos = false }
-    if (diag) ConfirmDialog("Home Assistant diagnostics",
-        "Saves a file with what Meowstache reads from Home Assistant about your robots: their entities, current values and the last day of history, " +
-            "plus how the app understood them. It includes robot and cat names and weights, but not your token or Home Assistant's address. " +
-            "Send it with a bug report (meowstache.app@gmail.com or GitHub) so we can see what your firmware reports.",
-        "Save file", {
+    if (diag) ConfirmDialog(t("Home Assistant diagnostics"),
+        t("Saves a file with what Meowstache reads from Home Assistant about your robots: their entities, current values and the last day of history, ") +
+            t("plus how the app understood them. It includes robot and cat names and weights, but not your token or Home Assistant's address. ") +
+            t("Send it with a bug report (meowstache.app@gmail.com or GitHub) so we can see what your firmware reports."),
+        t("Save file"), {
             val version = ctx.appVersion
             Repo.launch {
                 runCatching { Repo.haDiagnostics(version) }.fold(
-                    { text -> ctx.saveFile("meowstache-ha-diagnostics-${LocalDate.now()}.json", text) { e -> toast(if (e == null) "Diagnostics saved" else "Couldn't save: ${e.message}") } },
-                    { toast("Couldn't read Home Assistant: ${it.message}") })
+                    { text -> ctx.saveFile("meowstache-ha-diagnostics-${LocalDate.now()}.json", text) { e -> toast(if (e == null) t("Diagnostics saved") else t("Couldn't save: {0}", e.message)) } },
+                    { toast(t("Couldn't read Home Assistant: {0}", it.message)) })
             }
         }, { diag = false })
-    if (privacy && Repo.localMode) ConfirmDialog("Meowstache Privacy",
-        "• Local mode only talks to your own Home Assistant, at the address you entered. Nothing is sent to the Litter-Robot servers.\n" +
-        "• The access token is kept on this phone, encrypted with a key in the phone's secure hardware, and never backed up.\n" +
-        "• Your robot and pet history is stored only on this phone (and in Android's own backup, if you use it).\n" +
-        "• No analytics, no ads, no other servers.",
-        "ESPHome firmware", { ctx.openUrl(io.github.gccammelli.meowstache.ESPHOME_FIRMWARE_URL) }, { privacy = false }, dismiss = "Close")
-    else if (privacy) ConfirmDialog("Meowstache Privacy",
-        "• Your password goes straight to the Litter-Robot login server over HTTPS and is never stored.\n" +
-        "• A login token is kept on this phone, encrypted with a key in the phone's secure hardware, and never backed up.\n" +
-        "• Your robot and pet history is stored only on this phone (and in Android's own backup, if you use it).\n" +
-        "• The app only talks to the Litter-Robot servers. No analytics, no ads, no other servers.\n\n" +
-        "Your data on the Litter-Robot servers is covered by the manufacturer's own privacy policy.",
-        "Manufacturer's policy", { ctx.openUrl("https://www.litter-robot.com/legal.html#privacypolicy") }, { privacy = false }, dismiss = "Close")
-    if (login && Repo.localMode) InfoDialog("Home Assistant", "Connected to ${Repo.email()}.\n\n" +
-        "To disconnect for good, log out here and delete the Meowstache token in Home Assistant (your profile › Security).") { login = false }
-    else if (login) ConfirmDialog("Login Information", "Signed in as ${Repo.email()}.\n\nYour email and password belong to your Litter-Robot account. You can change the password on the manufacturer's website.",
-        "Change password", { ctx.openUrl(Repo.storeUrl("customer/account/forgotpassword/")) }, { login = false })
+    if (privacy && Repo.localMode) ConfirmDialog(t("Meowstache Privacy"),
+        t("• Local mode only talks to your own Home Assistant, at the address you entered. Nothing is sent to the Litter-Robot servers.\n") +
+        t("• The access token is kept on this phone, encrypted with a key in the phone's secure hardware, and never backed up.\n") +
+        t("• Your robot and pet history is stored only on this phone (and in Android's own backup, if you use it).\n") +
+        t("• No analytics, no ads, no other servers."),
+        t("ESPHome firmware"), { ctx.openUrl(io.github.gccammelli.meowstache.ESPHOME_FIRMWARE_URL) }, { privacy = false }, dismiss = t("Close"))
+    else if (privacy) ConfirmDialog(t("Meowstache Privacy"),
+        t("• Your password goes straight to the Litter-Robot login server over HTTPS and is never stored.\n") +
+        t("• A login token is kept on this phone, encrypted with a key in the phone's secure hardware, and never backed up.\n") +
+        t("• Your robot and pet history is stored only on this phone (and in Android's own backup, if you use it).\n") +
+        t("• The app only talks to the Litter-Robot servers. No analytics, no ads, no other servers.\n\n") +
+        t("Your data on the Litter-Robot servers is covered by the manufacturer's own privacy policy."),
+        t("Manufacturer's policy"), { ctx.openUrl("https://www.litter-robot.com/legal.html#privacypolicy") }, { privacy = false }, dismiss = t("Close"))
+    if (login && Repo.localMode) InfoDialog(t("Home Assistant"), t("Connected to {0}.\n\n", Repo.email()) +
+        t("To disconnect for good, log out here and delete the Meowstache token in Home Assistant (your profile › Security).")) { login = false }
+    else if (login) ConfirmDialog(t("Login Information"), t("Signed in as {0}.\n\nYour email and password belong to your Litter-Robot account. You can change the password on the manufacturer's website.", Repo.email()),
+        t("Change password"), { ctx.openUrl(Repo.storeUrl("customer/account/forgotpassword/")) }, { login = false })
 }
 
 @Composable
@@ -289,32 +291,44 @@ private fun KeyValue(key: String, value: String, divider: Boolean = true) {
 }
 
 @Composable
-fun AboutScreen(nav: NavHostController) = Screen({ BackTopBar("App Version", { nav.popBackStack() }) }) {
+fun AboutScreen(nav: NavHostController) = Screen({ BackTopBar(t("App Version"), { nav.popBackStack() }) }) {
     val ctx = LocalPlatform.current
     Scroll {
         Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) { Brand(90) }
         WCard(Modifier.fillMaxWidth(), pad = 0.dp) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) {
-                KeyValue("Package", LocalPlatform.current.appId)
-                KeyValue("Version", LocalPlatform.current.appVersion)
-                KeyValue("Build", "${LocalPlatform.current.buildNumber}")
-                Text("Buy me a coffee", color = W.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                KeyValue(t("Package"), LocalPlatform.current.appId)
+                KeyValue(t("Version"), LocalPlatform.current.appVersion)
+                KeyValue(t("Build"), "${LocalPlatform.current.buildNumber}")
+                Text(t("Buy me a coffee"), color = W.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { ctx.openUrl(COFFEE) }.padding(top = 16.dp))
-                Text("Release Notes", color = W.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                Text(t("Release Notes"), color = W.Accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { ctx.openUrl(releaseNotes(ctx.appVersion)) }.padding(vertical = 16.dp))
             }
         }
-        Text("An unofficial companion app for the Litter-Robot 4 that keeps your pets' full history and adds pet alerts. It doesn't replace the official app and isn't affiliated with its maker.\n\nLitter-Robot, SmartScale and LitterHopper are trademarks of Whisker (Automated Pet Care Products, LLC); other names are trademarks of their owners. Meowstache is not affiliated with or endorsed by Whisker.",
+        Text(t("An unofficial companion app for the Litter-Robot 4 that keeps your pets' full history and adds pet alerts. It doesn't replace the official app and isn't affiliated with its maker.\n\nLitter-Robot, SmartScale and LitterHopper are trademarks of Whisker (Automated Pet Care Products, LLC); other names are trademarks of their owners. Meowstache is not affiliated with or endorsed by Whisker."),
             color = W.Text2, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
     }
 }
 
 @Composable
-fun RegionScreen(nav: NavHostController) = Screen({ BackTopBar("Region", { nav.popBackStack() }) }) {
+fun LanguageScreen(nav: NavHostController) = Screen({ BackTopBar(t("Language"), { nav.popBackStack() }) }) {
+    val scope = rememberCoroutineScope()
+    var pick by remember { mutableStateOf(I18n.choice) }
+    Scroll {
+        Text(t("Pick the language of the app. Pet and robot names, and anything the server sends, stay as they are."), color = W.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+        (listOf("" to t("System default")) + I18n.languages.toList()).forEach { (code, name) ->
+            ListRow(name, null, { pick = code; scope.launch { Repo.setLanguage(code) } }, extra = if (pick == code) "✓" else null, divider = true)
+        }
+    }
+}
+
+@Composable
+fun RegionScreen(nav: NavHostController) = Screen({ BackTopBar(t("Region"), { nav.popBackStack() }) }) {
     var pick by remember { mutableStateOf(Repo.region()) }
     var open by remember { mutableStateOf(false) }
     Scroll {
-        Text("Please select your region below.", color = W.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+        Text(t("Please select your region below."), color = W.Text, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
         Box {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { open = true }.padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -327,14 +341,14 @@ fun RegionScreen(nav: NavHostController) = Screen({ BackTopBar("Region", { nav.p
                 }
             }
         }
-        Text("Picks which regional website the Shop and account links open.", color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp))
+        Text(t("Picks which regional website the Shop and account links open."), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp))
         Spacer(Modifier.height(28.dp))
-        Pill("Save", { Repo.updateLocal { it.copy(region = pick) }; nav.popBackStack() }, Modifier.fillMaxWidth().padding(horizontal = 40.dp), filled = true)
+        Pill(t("Save"), { Repo.updateLocal { it.copy(region = pick) }; nav.popBackStack() }, Modifier.fillMaxWidth().padding(horizontal = 40.dp), filled = true)
     }
 }
 
 @Composable
-fun FirmwareScreen(nav: NavHostController) = Screen({ BackTopBar("Firmware Updates", { nav.popBackStack() }) }) {
+fun FirmwareScreen(nav: NavHostController) = Screen({ BackTopBar(t("Firmware Updates"), { nav.popBackStack() }) }) {
     val s = state()
     var details by remember { mutableStateOf<io.github.gccammelli.meowstache.Robot?>(null) }
     val latest = remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
@@ -347,47 +361,47 @@ fun FirmwareScreen(nav: NavHostController) = Screen({ BackTopBar("Firmware Updat
                     RobotArt(30.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(r.name, color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Version: ${r.raw.s("espFirmware") ?: "—"}", color = W.Text, fontSize = 12.sp)
+                        Text(t("Version: {0}", r.raw.s("espFirmware") ?: "—"), color = W.Text, fontSize = 12.sp)
                     }
-                    Text(when { l == null -> if (r.serial in latest.value) "Couldn't check" else "Checking…"; "Update available" in l -> "Update available"; else -> "Up to date" },
+                    Text(when { l == null -> if (r.serial in latest.value) t("Couldn't check") else t("Checking…"); "Update available" in l -> t("Update available"); else -> t("Up to date") },
                         color = if (l != null && "Update available" in l) W.Accent else W.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
-        Text("Firmware details", color = W.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        Text(t("Firmware details"), color = W.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().clickable { details = s.robots.firstOrNull() }.padding(16.dp))
         val ctx = LocalPlatform.current; val scope = rememberCoroutineScope()
         var install by remember { mutableStateOf<io.github.gccammelli.meowstache.Robot?>(null) }
         s.robots.filter { latest.value[it.serial]?.contains("Update available") == true }.forEach { r ->
-            Pill("Install update on ${r.name}", { install = r }, Modifier.fillMaxWidth().padding(top = 8.dp), filled = true)
+            Pill(t("Install update on {0}", r.name), { install = r }, Modifier.fillMaxWidth().padding(top = 8.dp), filled = true)
         }
         install?.let { r ->
-            ConfirmDialog("Install firmware update?", "${r.name} will download and install the update. It can't cycle while updating, so make sure no cat needs it for a few minutes.", "Install", {
+            ConfirmDialog(t("Install firmware update?"), t("{0} will download and install the update. It can't cycle while updating, so make sure no cat needs it for a few minutes.", r.name), t("Install"), {
                 scope.launch {
-                    Repo.triggerFirmwareUpdate(r).fold({ ok -> ctx.toast(if (ok) "Update started" else "Update not started") },
-                        { ctx.toast("Failed: ${it.message}") })
+                    Repo.triggerFirmwareUpdate(r).fold({ ok -> ctx.toast(if (ok) t("Update started") else t("Update not started")) },
+                        { ctx.toast(t("Failed: {0}", it.message)) })
                 }
             }, { install = null })
         }
     }
     details?.let { r ->
-        InfoDialog("Firmware Information", "Installed: ESP ${r.raw.s("espFirmware")} / PIC ${r.raw.s("picFirmwareVersion")} / TOF ${r.raw.s("laserBoardFirmwareVersion")}\n\nLatest: ${latest.value[r.serial] ?: "checking…"}") { details = null }
+        InfoDialog(t("Firmware Information"), t("Installed: ESP {0} / PIC {1} / TOF {2}\n\nLatest: {3}", r.raw.s("espFirmware"), r.raw.s("picFirmwareVersion"), r.raw.s("laserBoardFirmwareVersion"), latest.value[r.serial] ?: t("checking…"))) { details = null }
     }
 }
 
 @Composable
-fun UnitsScreen(nav: NavHostController) = Screen({ BackTopBar("Measurement Units", { nav.popBackStack() }) }) {
+fun UnitsScreen(nav: NavHostController) = Screen({ BackTopBar(t("Measurement Units"), { nav.popBackStack() }) }) {
     val u = Repo.units.collectAsState().value
     val d = Repo.decimals.collectAsState().value
     Scroll {
         WCard(Modifier.fillMaxWidth(), pad = 22.dp) {
-            Text("Measurement Type", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(t("Measurement Type"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(18.dp))
-            Segmented(listOf("Metric", "Imperial"), if (u == "kg") 0 else 1, { Repo.setUnits(if (it == 0) "kg" else "lb") })
+            Segmented(listOf(t("Metric"), t("Imperial")), if (u == "kg") 0 else 1, { Repo.setUnits(if (it == 0) "kg" else "lb") })
         }
         Spacer(Modifier.height(14.dp))
         WCard(Modifier.fillMaxWidth(), pad = 22.dp) {
-            Text("Weight Precision", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(t("Weight Precision"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(18.dp))
             Segmented(listOf(Repo.weight(10.8, 1), Repo.weight(10.8, 2)), d - 1, { Repo.setDecimals(it + 1) })
         }
@@ -403,7 +417,7 @@ private fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, inf
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, color = if (enabled) W.Text else W.Muted, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                if (info != null) Icon(Icons.Outlined.Info, "Info", tint = W.Accent, modifier = Modifier.padding(start = 8.dp).size(20.dp).clickable(onClick = info))
+                if (info != null) Icon(Icons.Outlined.Info, t("Info"), tint = W.Accent, modifier = Modifier.padding(start = 8.dp).size(20.dp).clickable(onClick = info))
             }
             if (na) NotAvailable()
         }
@@ -430,7 +444,7 @@ fun NotificationsScreen(nav: NavHostController) {
     val a = Repo.alerts.collectAsState().value
     var usageOpen by remember { mutableStateOf(false) }
     fun update(n: io.github.gccammelli.meowstache.AlertSettings) { Repo.setAlerts(n); ctx.scheduleAlerts() }
-    Screen({ BackTopBar("Notifications", { nav.popBackStack() }) }) {
+    Screen({ BackTopBar(t("Notifications"), { nav.popBackStack() }) }) {
         Scroll {
             // The official app's push topics, rebuilt locally: checked on this phone with the pet alerts.
             val t = a.robot
@@ -438,81 +452,81 @@ fun NotificationsScreen(nav: NavHostController) {
             var info by remember { mutableStateOf<Pair<String, String>?>(null) }
             WCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Device:", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t("Device:"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(s.robots.firstOrNull()?.model ?: "—", color = W.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(50)).background(W.pick(0xFF262626, 0xFFF1F1F1)).padding(horizontal = 16.dp, vertical = 8.dp))
                 }
-                Text("Receive push notifications about your Litter-Robot 4. Select the topics you want to be informed about.",
+                Text(t("Receive push notifications about your Litter-Robot 4. Select the topics you want to be informed about."),
                     color = W.Text, fontSize = 12.sp, modifier = Modifier.padding(vertical = 10.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(30.dp).background(W.pick(0xFF2A2A2A, 0xFFF1F1F1), CircleShape).clickable { usageOpen = !usageOpen }, contentAlignment = Alignment.Center) {
                         Icon(if (usageOpen) Icons.Filled.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = W.Text)
                     }
-                    Box(Modifier.weight(1f).padding(start = 14.dp)) { Toggle("Robot Usage", t.usage) { v -> topics { it.copy(usage = v) } } }
+                    Box(Modifier.weight(1f).padding(start = 14.dp)) { Toggle(t("Robot Usage"), t.usage) { v -> topics { it.copy(usage = v) } } }
                 }
                 if (usageOpen) Column(Modifier.padding(start = 44.dp)) {
-                    Toggle("Drawer full", t.drawerFull, enabled = t.usage) { v -> topics { it.copy(drawerFull = v) } }
-                    Toggle("Low Litter", t.lowLitter, enabled = t.usage) { v -> topics { it.copy(lowLitter = v) } }
-                    Toggle("Clean Cycle Complete", t.cycleComplete, enabled = t.usage) { v -> topics { it.copy(cycleComplete = v) } }
-                    Toggle("Clean Cycle Interrupted", t.cycleInterrupted, enabled = t.usage) { v -> topics { it.copy(cycleInterrupted = v) } }
-                    Toggle("Cat Visit Summary", t.visits, enabled = t.usage,
-                        info = { info = "Cat Visit Summary" to "As soon as the cat is weighed: which cat and its weight. How long it stayed is added to the same notification once the clean cycle starts: the robot doesn't log when a cat leaves, so $APP_NAME works it out from that cycle and its wait timer." }) { v -> topics { it.copy(visits = v) } }
-                    Toggle("Maintenance Tips", t.maintenance, enabled = t.usage) { v -> topics { it.copy(maintenance = v) } }
-                    Toggle("Cat Detected", t.catDetected, enabled = t.usage,
-                        info = { info = "Cat Detected" to "As soon as the robot detects a cat, the start of a visit. Turn on Instant Notifications to get it within seconds; otherwise it arrives with the next 30-minute check." }) { v -> topics { it.copy(catDetected = v) } }
-                    Toggle("Hopper Enabled", false, enabled = false, na = true)
+                    Toggle(t("Drawer full"), t.drawerFull, enabled = t.usage) { v -> topics { it.copy(drawerFull = v) } }
+                    Toggle(t("Low Litter"), t.lowLitter, enabled = t.usage) { v -> topics { it.copy(lowLitter = v) } }
+                    Toggle(t("Clean Cycle Complete"), t.cycleComplete, enabled = t.usage) { v -> topics { it.copy(cycleComplete = v) } }
+                    Toggle(t("Clean Cycle Interrupted"), t.cycleInterrupted, enabled = t.usage) { v -> topics { it.copy(cycleInterrupted = v) } }
+                    Toggle(t("Cat Visit Summary"), t.visits, enabled = t.usage,
+                        info = { info = t("Cat Visit Summary") to t("As soon as the cat is weighed: which cat and its weight. How long it stayed is added to the same notification once the clean cycle starts: the robot doesn't log when a cat leaves, so {0} works it out from that cycle and its wait timer.", APP_NAME) }) { v -> topics { it.copy(visits = v) } }
+                    Toggle(t("Maintenance Tips"), t.maintenance, enabled = t.usage) { v -> topics { it.copy(maintenance = v) } }
+                    Toggle(t("Cat Detected"), t.catDetected, enabled = t.usage,
+                        info = { info = t("Cat Detected") to t("As soon as the robot detects a cat, the start of a visit. Turn on Instant Notifications to get it within seconds; otherwise it arrives with the next 30-minute check.") }) { v -> topics { it.copy(catDetected = v) } }
+                    Toggle(t("Hopper Enabled"), false, enabled = false, na = true)
                 }
-                Toggle("Errors", t.errors, info = { info = "Errors" to "Robot faults from the activity log (bonnet removed, cat sensor or globe motor fault, battery backup) and the robot going offline for 1 or 24 hours." }) { v -> topics { it.copy(errors = v) } }
-                Toggle("Software Updates", t.updates, info = { info = "Software Updates" to "Tells you when newer firmware is published for your robot. The robot installs updates by itself." }) { v -> topics { it.copy(updates = v) } }
+                Toggle(t("Errors"), t.errors, info = { info = t("Errors") to t("Robot faults from the activity log (bonnet removed, cat sensor or globe motor fault, battery backup) and the robot going offline for 1 or 24 hours.") }) { v -> topics { it.copy(errors = v) } }
+                Toggle(t("Software Updates"), t.updates, info = { info = t("Software Updates") to t("Tells you when newer firmware is published for your robot. The robot installs updates by itself.") }) { v -> topics { it.copy(updates = v) } }
                 var instant by remember { mutableStateOf(Repo.instantNotifications) }
-                if (ctx.canInstantNotifications && !Repo.demo && !Repo.localMode) Toggle("Instant Notifications", instant,
-                    info = { info = "Instant Notifications" to "Keeps a live connection to your robot, the same live updates Home Assistant uses, so " +
-                        "notifications arrive within seconds instead of every 30 minutes. Gentle on Whisker's servers: one connection, and at most one " +
-                        "check every 2 minutes. Android requires a silent notification while it's on; swipe it away to hide it, and instant notifications keep working." }) { v ->
+                if (ctx.canInstantNotifications && !Repo.demo && !Repo.localMode) Toggle(t("Instant Notifications"), instant,
+                    info = { info = t("Instant Notifications") to t("Keeps a live connection to your robot, the same live updates Home Assistant uses, so ") +
+                        t("notifications arrive within seconds instead of every 30 minutes. Gentle on Whisker's servers: one connection, and at most one ") +
+                        t("check every 2 minutes. Android requires a silent notification while it's on; swipe it away to hide it, and instant notifications keep working.") }) { v ->
                     instant = v; Repo.setInstantNotifications(v); ctx.syncInstantNotifications()
                 }
-                Text(if (instant && ctx.canInstantNotifications && !Repo.localMode) "Checked by $APP_NAME on this phone as soon as your robot changes, not pushed by the manufacturer."
-                    else "Checked by $APP_NAME on this phone every 30 minutes, not pushed by the manufacturer.", color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(if (instant && ctx.canInstantNotifications && !Repo.localMode) t("Checked by {0} on this phone as soon as your robot changes, not pushed by the manufacturer.", APP_NAME)
+                    else t("Checked by {0} on this phone every 30 minutes, not pushed by the manufacturer.", APP_NAME), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             }
             info?.let { (title, text) -> InfoDialog(title, text) { info = null } }
             Spacer(Modifier.height(14.dp))
-            if (unavailableShown()) WCard(Modifier.fillMaxWidth(), onClick = { askUnavailable("LitterHopper notifications") }) {
-                Text("LitterHopper", color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); NotAvailable()
+            if (unavailableShown()) WCard(Modifier.fillMaxWidth(), onClick = { askUnavailable(t("LitterHopper notifications")) }) {
+                Text(t("LitterHopper"), color = W.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold); NotAvailable()
             }
 
             // ---- Meowstache's own alerts, checked on this phone every 30 minutes ----
             Spacer(Modifier.height(14.dp))
             WCard(Modifier.fillMaxWidth()) {
-                Text("Pet Alerts", color = W.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("Checked by $APP_NAME on this phone every 30 minutes.", color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+                Text(t("Pet Alerts"), color = W.Text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(t("Checked by {0} on this phone every 30 minutes.", APP_NAME), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
 
-                Toggle("No litter box visit", a.noVisitEnabled) { update(a.copy(noVisitEnabled = it)) }
+                Toggle(t("No litter box visit"), a.noVisitEnabled) { update(a.copy(noVisitEnabled = it)) }
                 if (a.noVisitEnabled) {
-                    Text("Alert when a pet hasn't visited for", color = W.Text2, fontSize = 12.sp)
-                    Choice(listOf(1.0, 1.5, 2.0, 3.0), a.noVisitDays, { "${it.toString().removeSuffix(".0")} day${if (it > 1) "s" else ""}" }) { update(a.copy(noVisitDays = it)) }
+                    Text(t("Alert when a pet hasn't visited for"), color = W.Text2, fontSize = 12.sp)
+                    Choice(listOf(1.0, 1.5, 2.0, 3.0), a.noVisitDays, { tp("{0} day", "{0} days", it) }) { update(a.copy(noVisitDays = it)) }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = W.Line)
 
-                Toggle("Too many visits", a.tooManyEnabled) { update(a.copy(tooManyEnabled = it)) }
+                Toggle(t("Too many visits"), a.tooManyEnabled) { update(a.copy(tooManyEnabled = it)) }
                 if (a.tooManyEnabled) {
-                    Text("Alert when a pet visits more than this many times in 24 hours", color = W.Text2, fontSize = 12.sp)
+                    Text(t("Alert when a pet visits more than this many times in 24 hours"), color = W.Text2, fontSize = 12.sp)
                     Choice(listOf(4, 6, 8, 10, 12), a.tooManyVisits, { "$it" }) { update(a.copy(tooManyVisits = it)) }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = W.Line)
 
-                Toggle("Unusual patterns", a.patternsEnabled) { update(a.copy(patternsEnabled = it)) }
-                Text("Significant changes in visits, weight or duration vs the previous 4 weeks.", color = W.Text2, fontSize = 12.sp)
+                Toggle(t("Unusual patterns"), a.patternsEnabled) { update(a.copy(patternsEnabled = it)) }
+                Text(t("Significant changes in visits, weight or duration vs the previous 4 weeks."), color = W.Text2, fontSize = 12.sp)
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = W.Line)
 
-                Toggle("Daily recap", a.recapEnabled) { update(a.copy(recapEnabled = it)) }
+                Toggle(t("Daily recap"), a.recapEnabled) { update(a.copy(recapEnabled = it)) }
                 if (a.recapEnabled) {
-                    Text("Yesterday's summary for every pet, sent at", color = W.Text2, fontSize = 12.sp)
+                    Text(t("Yesterday's summary for every pet, sent at"), color = W.Text2, fontSize = 12.sp)
                     Choice(listOf(7, 8, 9, 10), a.recapHour, { io.github.gccammelli.meowstache.hourLabel(it) }) { update(a.copy(recapHour = it)) }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = W.Line)
 
-                Text("Out of healthy weight range", color = W.Text, fontSize = 13.sp)
-                Text("Per pet. Alerts when the daily average weight leaves the pet's healthy weight range, and when it comes back. Set the range on the pet's profile.",
+                Text(t("Out of healthy weight range"), color = W.Text, fontSize = 13.sp)
+                Text(t("Per pet. Alerts when the daily average weight leaves the pet's healthy weight range, and when it comes back. Set the range on the pet's profile."),
                     color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
                 val ranges = Repo.local.collectAsState().value.weightRanges
                 s.pets.forEach { p ->
@@ -522,7 +536,7 @@ fun NotificationsScreen(nav: NavHostController) {
                         Avatar(p.image, 40.dp)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(p.name, color = W.Text, fontSize = 13.sp)
-                            Text(range?.let { "Range ${rangeLabel(it)}" } ?: "No range set: tap to set one", color = W.Text2, fontSize = 12.sp)
+                            Text(range?.let { t("Range {0}", rangeLabel(it)) } ?: t("No range set: tap to set one"), color = W.Text2, fontSize = 12.sp)
                         }
                         Switch(range != null && p.id in a.rangeAlerts, { on ->
                             update(a.copy(rangeAlerts = if (on) a.rangeAlerts + (p.id to nowMs()) else a.rangeAlerts - p.id))
@@ -533,11 +547,11 @@ fun NotificationsScreen(nav: NavHostController) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Pill("Check now", {
+                Pill(t("Check now"), {
                     val st = Repo.state.value
                     val found = io.github.gccammelli.meowstache.allAlerts(st, Repo.alerts.value)
                     ctx.notifyNew(found)
-                    ctx.toast(if (found.isEmpty()) "Nothing to report" else "${found.size} alert(s) active")
+                    ctx.toast(if (found.isEmpty()) t("Nothing to report") else tp("{0} alert active", "{0} alerts active", found.size))
                 }, Modifier.fillMaxWidth())
             }
         }
@@ -570,7 +584,7 @@ private fun WeightWheels(label: String, pick: WeightPick) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(label, color = W.Text2, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Wheel(pick.wholeLabels, pick.wholes.indexOf(pick.whole), pick.onWhole, Modifier.width(72.dp).testTag("$label wheel"), rowHeight = 36.dp, visible = 3)
+            Wheel(pick.wholeLabels, pick.wholes.indexOf(pick.whole), pick.onWhole, Modifier.width(72.dp).testTag(t("{0} wheel", label)), rowHeight = 36.dp, visible = 3)
             Text(".", color = W.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Wheel(pick.fracLabels, pick.frac, pick.onFrac, Modifier.width(72.dp), rowHeight = 36.dp, visible = 3)
             Text(Repo.unitLabel(), color = W.Text2, fontSize = 16.sp, modifier = Modifier.padding(start = 8.dp))
@@ -586,23 +600,23 @@ fun RangeDialog(name: String, petId: String, start: WeightRange, isSet: Boolean,
     val valid = low.lbs < high.lbs
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss, containerColor = W.Card,
-        title = { Text("$name's healthy weight range", color = W.Text) },
+        title = { Text(t("{0}'s healthy weight range", name), color = W.Text) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WeightWheels("Lowest", low)
-                WeightWheels("Highest", high)
-                if (!valid) Text("The lowest weight must be below the highest.", color = W.Red, fontSize = 12.sp)
+                WeightWheels(t("Lowest"), low)
+                WeightWheels(t("Highest"), high)
+                if (!valid) Text(t("The lowest weight must be below the highest."), color = W.Red, fontSize = 12.sp)
             }
         },
         confirmButton = {
             androidx.compose.material3.TextButton(enabled = valid, onClick = {
                 // Untouched wheels keep a saved range's exact bounds (and so its start), whatever the units' rounding.
                 Repo.setWeightRange(petId, if (isSet && !low.changed && !high.changed) start else WeightRange(low.lbs, high.lbs, start.setAt)); onDismiss()
-            }) { Text("Save", color = if (valid) W.Accent else W.Muted) }
+            }) { Text(t("Save"), color = if (valid) W.Accent else W.Muted) }
         },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = { if (isSet) Repo.setWeightRange(petId, null); onDismiss() }) {
-                Text(if (isSet) "Remove" else "Cancel", color = W.Text2)
+                Text(if (isSet) t("Remove") else t("Cancel"), color = W.Text2)
             }
         },
     )
@@ -625,25 +639,25 @@ private fun VideosDialog(onDismiss: () -> Unit) {
     )
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss, containerColor = W.Card,
-        title = { Text("Visit Videos", color = W.Text) },
+        title = { Text(t("Visit Videos"), color = W.Text) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("A Home Assistant automation saves a clip when a cat shows up; $APP_NAME adds a play button to that visit. " +
-                    "Works with any camera in Home Assistant, Ring included.", color = W.Text2, fontSize = 13.sp)
-                Text("Setup guide", color = W.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                Text(t("A Home Assistant automation saves a clip when a cat shows up; {0} adds a play button to that visit. ", APP_NAME) +
+                    t("Works with any camera in Home Assistant, Ring included."), color = W.Text2, fontSize = 13.sp)
+                Text(t("Setup guide"), color = W.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 6.dp).clickable { ctx.openUrl("https://github.com/gccammelli/meowstache/blob/main/docs/visit-videos.md") })
                 if (cloud) {
                     androidx.compose.material3.OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth().padding(top = 12.dp),
-                        label = { Text("Home Assistant address") }, singleLine = true, colors = colors)
+                        label = { Text(t("Home Assistant address")) }, singleLine = true, colors = colors)
                     androidx.compose.material3.OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                        label = { Text("Long-lived access token") }, singleLine = true,
+                        label = { Text(t("Long-lived access token")) }, singleLine = true,
                         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), colors = colors)
                 }
                 androidx.compose.material3.OutlinedTextField(folder, { folder = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                    label = { Text("Media folder") }, singleLine = true, colors = colors)
+                    label = { Text(t("Media folder")) }, singleLine = true, colors = colors)
                 androidx.compose.material3.OutlinedTextField(away, { away = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                    label = { Text("Away address (optional)") }, placeholder = { Text("https://….ui.nabu.casa") }, singleLine = true, colors = colors)
-                Text("For videos away from home: Home Assistant's remote address. The home address is tried first.",
+                    label = { Text(t("Away address (optional)")) }, placeholder = { Text("https://….ui.nabu.casa") }, singleLine = true, colors = colors)
+                Text(t("For videos away from home: Home Assistant's remote address. The home address is tried first."),
                     color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 error?.let { Text(it, color = W.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
             }
@@ -653,15 +667,15 @@ private fun VideosDialog(onDismiss: () -> Unit) {
                 busy = true; error = null
                 scope.launch {
                     runCatching { Repo.setVideos(folder, url, token, away) }
-                        .onSuccess { ctx.toast(if (it == 0) "Connected · no videos yet: they'll appear after the next visit" else "Connected · $it video${if (it == 1) "" else "s"} found"); onDismiss() }
-                        .onFailure { error = it.message ?: "Couldn't connect" }
+                        .onSuccess { ctx.toast(if (it == 0) t("Connected · no videos yet: they'll appear after the next visit") else tp("Connected · {0} video found", "Connected · {0} videos found", it)); onDismiss() }
+                        .onFailure { error = it.message ?: t("Couldn't connect") }
                     busy = false
                 }
-            }) { Text(if (busy) "Checking…" else "Save", color = W.Accent) }
+            }) { Text(if (busy) t("Checking…") else t("Save"), color = W.Accent) }
         },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = { if (Repo.clipsFolder != null) Repo.videosOff(); onDismiss() }) {
-                Text(if (Repo.clipsFolder != null) "Turn off" else "Cancel", color = W.Text2)
+                Text(if (Repo.clipsFolder != null) t("Turn off") else t("Cancel"), color = W.Text2)
             }
         },
     )

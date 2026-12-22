@@ -42,6 +42,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import io.github.gccammelli.meowstache.ui.AboutScreen
 import io.github.gccammelli.meowstache.ui.RegionScreen
+import io.github.gccammelli.meowstache.ui.LanguageScreen
 import io.github.gccammelli.meowstache.ui.FirmwareScreen
 import io.github.gccammelli.meowstache.ui.AccountScreen
 import io.github.gccammelli.meowstache.ui.DailyRecapScreen
@@ -74,6 +75,7 @@ private fun androidx.navigation.NavBackStackEntry.arg(key: String): String = arg
 @Composable
 fun Root() {
     var splash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { I18n.select { Repo.language } }
     LaunchedEffect(Unit) { delay(1200); splash = false }
     Box(Modifier.fillMaxSize().background(W.Bg)) {
         if (splash) Splash() else {
@@ -100,6 +102,7 @@ fun Root() {
                 composable("units") { UnitsScreen(nav) }
                 composable("about") { AboutScreen(nav) }
                 composable("region") { RegionScreen(nav) }
+                composable("language") { LanguageScreen(nav) }
                 composable("firmware") { FirmwareScreen(nav) }
                 composable("recap") { DailyRecapScreen(nav) }
                 composable("visit/{pet}/{ts}") { VisitSummaryScreen(nav, it.arg("pet"), it.arg("ts").toLong()) }
@@ -124,18 +127,18 @@ private fun Intro(nav: androidx.navigation.NavHostController) {
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Logo(72.dp)
-        Text("Before you start", color = W.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 20.dp))
+        Text(t("Before you start"), color = W.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 20.dp))
         listOf(
-            "Meowstache helps you take back control of your Litter-Robot data: full history, kept on your phone, and the alerts that matter for your cat's health.",
-            if (Repo.localMode) "Local mode talks only to your own Home Assistant, for robots running the community ESPHome firmware. Nothing goes through Whisker's servers. " +
-                "It's a separate project by other people: Meowstache only uses what it shares with Home Assistant."
-            else "It doesn't replace the official Whisker app in any way. Setup, new devices and some settings still need it.",
-            "It was built from the ground up as a nudge for Whisker to step off the path of enshittification.",
+            t("Meowstache helps you take back control of your Litter-Robot data: full history, kept on your phone, and the alerts that matter for your cat's health."),
+            if (Repo.localMode) t("Local mode talks only to your own Home Assistant, for robots running the community ESPHome firmware. Nothing goes through Whisker's servers. ") +
+                t("It's a separate project by other people: Meowstache only uses what it shares with Home Assistant.")
+            else t("It doesn't replace the official Whisker app in any way. Setup, new devices and some settings still need it."),
+            t("It was built from the ground up as a nudge for Whisker to step off the path of enshittification."),
         ).forEach { Text(it, color = W.Text, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) }
-        Text("Meowstache is an independent project, not affiliated with or endorsed by Whisker. It is provided \"as is\", without warranty of any kind. " +
-            "Use it at your own risk: the authors aren't liable for any damage to your device, loss of data, harm to your pets or any other issue arising from its use.",
+        Text(t("Meowstache is an independent project, not affiliated with or endorsed by Whisker. It is provided \"as is\", without warranty of any kind. ") +
+            t("Use it at your own risk: the authors aren't liable for any damage to your device, loss of data, harm to your pets or any other issue arising from its use."),
             color = W.Text2, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 28.dp))
-        Pill("I understand", {
+        Pill(t("I understand"), {
             Repo.acceptIntro()
             nav.navigate(if (Repo.signedIn) "main" else "welcome") { popUpTo(0) }
         }, Modifier.fillMaxWidth(), filled = true)
@@ -156,19 +159,19 @@ private fun Welcome(nav: NavHostController) {
         Brand()
         Spacer(Modifier.weight(1f))
         if (Repo.localMode) {
-            Pill("Connect Home Assistant", { nav.navigate("haLogin") }, Modifier.fillMaxWidth(), filled = true)
+            Pill(t("Connect Home Assistant"), { nav.navigate("haLogin") }, Modifier.fillMaxWidth(), filled = true)
             Spacer(Modifier.height(60.dp))
         } else {
-            Pill("Register", { ctx.openUrl(Repo.storeUrl("customer/account/create/")) }, Modifier.fillMaxWidth(), filled = true)
+            Pill(t("Register"), { ctx.openUrl(Repo.storeUrl("customer/account/create/")) }, Modifier.fillMaxWidth(), filled = true)
             Spacer(Modifier.height(18.dp))
-            Pill("Login", { nav.navigate("login") }, Modifier.fillMaxWidth())
+            Pill(t("Login"), { nav.navigate("login") }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(60.dp))
         }
-        Pill("Try the demo", { Repo.startDemo(); nav.navigate("main") { popUpTo(0) } }, Modifier.fillMaxWidth())
-        Text(if (Repo.localMode) "No Home Assistant needed: two made-up robots on the ESPHome firmware, with cats and a year of history."
-            else "No account needed: a made-up robot and cats with a year of history.", color = W.Text2, fontSize = 12.sp,
+        Pill(t("Try the demo"), { Repo.startDemo(); nav.navigate("main") { popUpTo(0) } }, Modifier.fillMaxWidth())
+        Text(if (Repo.localMode) t("No Home Assistant needed: two made-up robots on the ESPHome firmware, with cats and a year of history.")
+            else t("No account needed: a made-up robot and cats with a year of history."), color = W.Text2, fontSize = 12.sp,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-        Text(if (Repo.localMode) "Use the Whisker cloud instead" else "Robot on the ESPHome firmware? Connect locally", color = W.Accent, fontSize = 13.sp,
+        Text(if (Repo.localMode) t("Use the Whisker cloud instead") else t("Robot on the ESPHome firmware? Connect locally"), color = W.Accent, fontSize = 13.sp,
             modifier = Modifier.padding(top = 28.dp).clickable { Repo.setMode(!Repo.localMode); nav.navigate("welcome") { popUpTo(0) } })
         Spacer(Modifier.height(40.dp))
     }
@@ -192,16 +195,16 @@ private fun Login(nav: NavHostController) {
     ) {
         Brand(84)
         Spacer(Modifier.height(40.dp))
-        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true,
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text(t("Email")) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), colors = colors)
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(t("Password")) }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), colors = colors)
         error?.let { Text(it, color = W.Red, modifier = Modifier.padding(top = 12.dp)) }
         Spacer(Modifier.height(28.dp))
         if (busy) CircularProgressIndicator(color = W.Accent)
-        else Pill("Login", {
+        else Pill(t("Login"), {
             busy = true; error = null
             scope.launch {
                 try {
@@ -211,13 +214,13 @@ private fun Login(nav: NavHostController) {
                     Repo.refreshAsync()
                     nav.navigate("main") { popUpTo(0) }
                 } catch (e: Exception) {
-                    error = e.message ?: "Login failed"
+                    error = e.message ?: t("Login failed")
                 } finally { busy = false }
             }
         }, Modifier.fillMaxWidth(), filled = true)
-        Text("Use the same account as the official Litter-Robot app. Your password goes straight to its login server and is never stored; only a login token is kept on this phone.",
+        Text(t("Use the same account as the official Litter-Robot app. Your password goes straight to its login server and is never stored; only a login token is kept on this phone."),
             color = W.Text2, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-        Text("Forgot password?", color = W.Text2, fontSize = 13.sp,
+        Text(t("Forgot password?"), color = W.Text2, fontSize = 13.sp,
             modifier = Modifier.padding(top = 20.dp).clickable { ctx.openUrl(Repo.storeUrl("customer/account/forgotpassword/")) })
     }
 }
@@ -229,7 +232,7 @@ private fun ModeChoice(nav: NavHostController) {
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Logo(72.dp)
-        Text("How do you connect?", color = W.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 24.dp))
+        Text(t("How do you connect?"), color = W.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 20.dp, bottom = 24.dp))
         @Composable
         fun option(title: String, badge: String?, body: String, local: Boolean) = io.github.gccammelli.meowstache.ui.WCard(
             Modifier.fillMaxWidth().padding(bottom = 16.dp), onClick = { Repo.setMode(local); nav.navigate("intro") },
@@ -238,12 +241,12 @@ private fun ModeChoice(nav: NavHostController) {
             badge?.let { Text(it, color = W.Accent, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp)) }
             Text(body, color = W.Text2, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         }
-        option("Whisker cloud", "Default", "Sign in with your Litter-Robot account. Works with the Litter-Robot 4 as it comes from the factory.", false)
-        option("Local: Home Assistant", "No cloud", "For robots running the community ESPHome firmware: Meowstache reads them through your own " +
-            "Home Assistant, on your network. Works with any model the firmware supports.", true)
-        Text("About the ESPHome firmware", color = W.Accent, fontSize = 13.sp,
+        option(t("Whisker cloud"), t("Default"), t("Sign in with your Litter-Robot account. Works with the Litter-Robot 4 as it comes from the factory."), false)
+        option(t("Local: Home Assistant"), t("No cloud"), t("For robots running the community ESPHome firmware: Meowstache reads them through your own ") +
+            t("Home Assistant, on your network. Works with any model the firmware supports."), true)
+        Text(t("About the ESPHome firmware"), color = W.Accent, fontSize = 13.sp,
             modifier = Modifier.padding(top = 8.dp).clickable { ctx.openUrl(ESPHOME_FIRMWARE_URL) })
-        Text("You can switch later from the sign-in screen.", color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 24.dp))
+        Text(t("You can switch later from the sign-in screen."), color = W.Text2, fontSize = 12.sp, modifier = Modifier.padding(top = 24.dp))
     }
 }
 
@@ -266,32 +269,32 @@ private fun HaLogin(nav: NavHostController) {
     ) {
         Brand(84)
         Spacer(Modifier.height(40.dp))
-        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Home Assistant address") }, singleLine = true,
+        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text(t("Home Assistant address")) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), colors = colors)
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text("Long-lived access token") }, singleLine = true,
+        OutlinedTextField(token, { token = it }, Modifier.fillMaxWidth(), label = { Text(t("Long-lived access token")) }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), colors = colors)
         error?.let { Text(it, color = W.Red, modifier = Modifier.padding(top = 12.dp)) }
         Spacer(Modifier.height(28.dp))
         if (busy) CircularProgressIndicator(color = W.Accent)
-        else Pill("Connect", {
+        else Pill(t("Connect"), {
             busy = true; error = null
             scope.launch {
                 try {
                     val n = Repo.connectHa(url, token)
-                    if (n == 0) ctx.toast("Connected, but no Litter-Robot on the ESPHome firmware was found")
+                    if (n == 0) ctx.toast(t("Connected, but no Litter-Robot on the ESPHome firmware was found"))
                     ctx.scheduleAlerts()
                     Repo.refreshAsync()
                     nav.navigate("main") { popUpTo(0) }
                 } catch (e: Exception) {
-                    error = e.message ?: "Couldn't connect"
+                    error = e.message ?: t("Couldn't connect")
                 } finally { busy = false }
             }
         }, Modifier.fillMaxWidth(), filled = true, enabled = token.isNotBlank())
-        Text("Create a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this phone (encrypted) " +
-            "and is only sent to your Home Assistant (use https:// when connecting from outside your home). Cats come from the firmware's cat tracker: enable the \"Cat N\" entities and rename them to your cats' names.",
+        Text(t("Create a token in Home Assistant under your profile › Security › Long-lived access tokens. It stays on this phone (encrypted) ") +
+            t("and is only sent to your Home Assistant (use https:// when connecting from outside your home). Cats come from the firmware's cat tracker: enable the \"Cat N\" entities and rename them to your cats' names."),
             color = W.Text2, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-        Text("Firmware setup guide", color = W.Accent, fontSize = 13.sp,
+        Text(t("Firmware setup guide"), color = W.Accent, fontSize = 13.sp,
             modifier = Modifier.padding(top = 20.dp).clickable { ctx.openUrl("$ESPHOME_FIRMWARE_URL/src/branch/main/docs/Litter%20Robot%204/User%20Guide.md") })
     }
 }

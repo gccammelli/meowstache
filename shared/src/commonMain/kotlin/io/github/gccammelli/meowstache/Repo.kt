@@ -93,7 +93,8 @@ private data class Backup(
 )
 
 @Serializable
-data class Message(val ts: Long, val title: String, val body: String, val read: Boolean = false)
+/** [key] is the alert's id (language-free), which picks the icon; older messages have none and are matched by title. */
+data class Message(val ts: Long, val title: String, val body: String, val read: Boolean = false, val key: String = "")
 
 private const val BACKUP_VERSION = 1
 
@@ -158,6 +159,10 @@ object Repo {
     }
 
     /** "Try the demo": made-up robot and cats, no account, nothing sent anywhere (see Demo.kt). */
+    /** The saved app language ("" = follow the device); [I18n] applies it. */
+    val language get() = prefs.getString("lang").orEmpty()
+    suspend fun setLanguage(code: String) { prefs.putString("lang", code.ifEmpty { null }); I18n.select { language } }
+
     val demo get() = prefs.getBoolean("demo", false)
     val signedIn get() = if (localMode) demo || secrets.get("haToken") != null else api.isLoggedIn || demo
     /** Background alert checks run for a real account: Whisker in cloud mode, Home Assistant in local mode; never the demo. */
@@ -165,7 +170,7 @@ object Repo {
     val introAccepted get() = prefs.getBoolean("intro", false)
     fun acceptIntro() = prefs.putBoolean("intro", true)
     fun email(): String = when {
-        localMode -> if (demo) "Demo Home Assistant" else prefs.getString("haUrl").orEmpty()
+        localMode -> if (demo) t("Demo Home Assistant") else prefs.getString("haUrl").orEmpty()
         demo -> DEMO_EMAIL
         else -> api.email
     }
@@ -212,7 +217,7 @@ object Repo {
      * addresses only work at home). Away is remembered for 5 minutes, so it doesn't wait on home every time.
      */
     private suspend fun <T> viaHomeOrAway(f: suspend (HaBackend) -> T): T {
-        val home = clipsHa() ?: throw ApiException("Visit videos aren't connected")
+        val home = clipsHa() ?: throw ApiException(t("Visit videos aren't connected"))
         val away = clipsAway() ?: return f(home)
         if (nowMs() < awayUntil) return f(away)
         val atHome = runCatching { withTimeout(3_000) { f(home) } }
@@ -245,7 +250,7 @@ object Repo {
      * away from home. Returns the number of clips found.
      */
     suspend fun setVideos(folder: String, url: String? = null, rawToken: String? = null, awayUrl: String? = null): Int {
-        val f = folder.trim().trim('/').ifEmpty { throw ApiException("Enter the media folder's name") }
+        val f = folder.trim().trim('/').ifEmpty { throw ApiException(t("Enter the media folder's name")) }
         val token = rawToken.orEmpty().filterNot { it.isWhitespace() }
         val b = if (localMode) ha().backend else HaHttp(url.orEmpty(), token)
         val away = awayUrl?.trim()?.takeIf { it.isNotEmpty() }?.let { HaHttp(it, if (localMode) secrets.get("haToken").orEmpty() else token) }
@@ -271,7 +276,7 @@ object Repo {
     private var ha: LocalHa? = null
     private fun ha(): LocalHa = ha ?: LocalHa(
         if (demo) FakeHomeAssistant()
-        else HaHttp(prefs.getString("haUrl") ?: throw AuthException("Not connected"), secrets.get("haToken") ?: throw AuthException("Not connected"))
+        else HaHttp(prefs.getString("haUrl") ?: throw AuthException(t("Not connected")), secrets.get("haToken") ?: throw AuthException(t("Not connected")))
     ).also { ha = it }
 
     /** Checks the address and token by loading the robots, then keeps them (token in the secret store). */
@@ -287,7 +292,7 @@ object Repo {
         loadCache()
         return found
     }
-    private fun demoOnly(): Nothing = throw ApiException("Demo mode: there's no real robot to control")
+    private fun demoOnly(): Nothing = throw ApiException(t("Demo mode: there's no real robot to control"))
 
     private fun loadCache() = runCatching { json.decodeFromString<HistoryCache>(files.read(CACHE)!!) }.getOrNull()?.let { c ->
         state.update { it.copy(weights = c.weights, acts = c.acts) }
@@ -315,9 +320,9 @@ object Repo {
     /** Merges a backup file into the current history; returns the number of weighings now on record. */
     suspend fun importBackup(text: String): Int = refreshLock.withLock {
         val b = backupJson.decodeFromString<Backup>(text)
-        require(b.app == "meowstache") { "Not a Meowstache backup" }
-        require(b.version <= BACKUP_VERSION) { "This backup was made by a newer Meowstache: update the app to restore it" }
-        require(b.owner == null || api.userId == null || b.owner == api.userId) { "This backup belongs to a different account" }
+        require(b.app == "meowstache") { t("Not a Meowstache backup") }
+        require(b.version <= BACKUP_VERSION) { t("This backup was made by a newer Meowstache: update the app to restore it") }
+        require(b.owner == null || api.userId == null || b.owner == api.userId) { t("This backup belongs to a different account") }
         state.update { st ->
             st.copy(
                 weights = (st.weights.keys + b.weights.keys).associateWith { merge(st.weights[it], b.weights[it].orEmpty()) },
@@ -419,7 +424,7 @@ object Repo {
         if (all.isEmpty()) return all
         markSent(all.map { it.key })
         val fresh = mergeUpdates(all)
-        fresh.filter { !it.update }.forEach { addMessage(Message(nowMs(), it.title, it.body)) }
+        fresh.filter { !it.update }.forEach { addMessage(Message(nowMs(), it.title, it.body, key = it.key)) }
         return fresh
     }
 
@@ -477,7 +482,7 @@ object Repo {
         state.update { it.copy(loading = true, error = null) }
         try {
             if (localMode) return@withLock refreshLocal()
-            val uid = api.userId ?: throw AuthException("Not logged in")
+            val uid = api.userId ?: throw AuthException(t("Not logged in"))
             if (prefs.getString("owner") == null) prefs.putString("owner", uid)
             coroutineScope {
                 val user = async { runCatching { api.user() }.getOrNull() }
@@ -626,13 +631,13 @@ object Repo {
         if (demo) demoOnly()
         val r = api.gql(LR4_ENDPOINT, "mutation ToggleHopper(\$serial: String!, \$isRemoved: Boolean!) { toggleHopper(serial: \$serial, isRemoved: \$isRemoved) { success } }",
             mapOf("serial" to robot.serial, "isRemoved" to removed))
-        if (r.o("toggleHopper")?.b("success") != true) throw ApiException("Hopper not changed")
+        if (r.o("toggleHopper")?.b("success") != true) throw ApiException(t("Hopper not changed"))
         kotlinx.coroutines.delay(5000)
         refresh(full = false)
     }
 
     suspend fun triggerFirmwareUpdate(robot: Robot): Result<Boolean> = runCatching {
-        if (localMode) throw ApiException("Update the ESPHome firmware from Home Assistant or the ESPHome dashboard")
+        if (localMode) throw ApiException(t("Update the ESPHome firmware from Home Assistant or the ESPHome dashboard"))
         if (demo) demoOnly()
         api.gql(LR4_ENDPOINT, "mutation updateFirmware(\$serial: String!) { litterRobot4TriggerFirmwareUpdate(input: {serial: \$serial}) { isUpdateTriggered } }",
             mapOf("serial" to robot.serial)).o("litterRobot4TriggerFirmwareUpdate")?.b("isUpdateTriggered") == true
@@ -658,7 +663,7 @@ object Repo {
     /** Runs a Home Assistant change, then reloads what it touched. */
     /** Runs [block] against Home Assistant, waits a moment and refreshes, then runs [after] on the fresh state. */
     private suspend fun local(after: suspend () -> Unit = {}, block: suspend () -> Unit): Result<Unit> = runCatching {
-        if (!localMode) throw ApiException("Only with the ESPHome firmware (local mode)")
+        if (!localMode) throw ApiException(t("Only with the ESPHome firmware (local mode)"))
         block()
         kotlinx.coroutines.delay(1000)
         refresh(full = false)
@@ -686,7 +691,7 @@ object Repo {
             // other cats now, so a queued rename never works from what the earlier one changed.
             val cat = state.value.pets.firstOrNull { p -> p.haSlots().any { (it.first to it.second) in slots } } ?: pet
             val ids = renamedIds(cat, name)
-            if (ids.size > 1) return@withLock Result.failure(ApiException("A name starting with a robot's name would split ${cat.name} in two: pick another name"))
+            if (ids.size > 1) return@withLock Result.failure(ApiException(t("A name starting with a robot's name would split {0} in two: pick another name", cat.name)))
             val predicted = ids.singleOrNull() ?: haPetId(name)
             val others = state.value.pets.map { it.id }.toSet() - cat.id // a rename onto one of these merges two cats
             local(after = {
@@ -751,12 +756,12 @@ object Repo {
     }
 
     fun signal(rssi: Int?) = when {
-        rssi == null -> "Unknown"; rssi >= -60 -> "Good"; rssi >= -72 -> "Fair"; else -> "Poor"
+        rssi == null -> t("Unknown"); rssi >= -60 -> t("Good"); rssi >= -72 -> t("Fair"); else -> t("Poor")
     }
 
     fun ageLabel(p: Pet, long: Boolean = false): String {
         val b = p.birthday ?: return ""
         val per = b.periodUntil(kotlinx.datetime.LocalDate.now())
-        return if (long) "${per.years} years ${per.months} months old" else "${per.years} yrs ${per.months} mos"
+        return if (long) t("{0} and {1} old", tp("{0} year", "{0} years", per.years), tp("{0} month", "{0} months", per.months)) else t("{0} yrs {1} mos", per.years, per.months)
     }
 }

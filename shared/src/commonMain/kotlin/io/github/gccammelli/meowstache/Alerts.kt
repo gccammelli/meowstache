@@ -26,7 +26,7 @@ fun allAlerts(st: AppState, s: AlertSettings, now: Long = nowMs()): List<PetAler
     }
     if (s.patternsEnabled) for (p in st.pets) {
         detectPatterns(st.history[p.id].orEmpty(), st.durations(p.id), y).filter { it.significant }.forEach {
-            out += PetAlert("pattern:${p.id}:$y:${it.metric}", p.id, "${p.name}: unusual ${it.metric.label.lowercase()}", it.text(fmt))
+            out += PetAlert("pattern:${p.id}:$y:${it.metric}", p.id, unusualTitle(p.name, it.metric), it.text(fmt))
         }
     }
     out += st.robots.flatMap { r -> robotAlerts(now, r.snapshot(st), s.robot) }
@@ -44,3 +44,10 @@ fun Robot.snapshot(st: AppState, firmwareUpdate: String? = null): RobotSnapshot 
     return RobotSnapshot(serial, name, isOnline, lastSeen, litterState, setup, acts, firmwareUpdate, visits)
 }
 
+
+/** The pattern alert's title; one whole text per metric so each translates on its own. */
+internal fun unusualTitle(name: String, metric: Metric) = when (metric) {
+    Metric.VISITS -> t("{0}: unusual visits", name)
+    Metric.WEIGHT -> t("{0}: unusual weight", name)
+    Metric.DURATION -> t("{0}: unusual duration", name)
+}

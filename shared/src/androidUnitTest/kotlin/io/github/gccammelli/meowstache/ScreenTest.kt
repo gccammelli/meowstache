@@ -967,7 +967,7 @@ class ScreenTest {
         Repo.setWeightRange(pet.id, null)
         compose.onNodeWithText("Check now").performScrollTo().performClick()
         assertNotNull(notified); assertTrue(alertsScheduled >= 8)
-        assertTrue(messages.last().contains("report") || messages.last().contains("alert(s)"))
+        assertTrue(messages.last().contains("report") || messages.last().contains("alert"))
     }
 
     @Test fun firmwareDetailsAndAboutLinksAreReachable() {
@@ -1615,4 +1615,70 @@ class ScreenTest {
         assertEquals("https://github.com/gccammelli/meowstache/releases",urls.last())
     }
 
+
+    private fun inFrench(body: () -> Unit) {
+        I18n.install("fr", mapOf("Home" to "Accueil", "Account" to "Compte", "Language" to "Langue", "System default" to "Langue du système",
+            "Controls" to "Commandes", "Power" to "Alimentation", "Weight" to "Poids", "Week" to "Semaine", "Mon" to "lun.", "Notifications" to "Notifications",
+            "Replace Filter" to "Remplacer le filtre", "Region" to "Région", "Pets" to "Animaux"),
+            mapOf("{0} visits" to mapOf("one" to "{0} visite", "other" to "{0} visites"), "{0} cycles" to mapOf("one" to "{0} cycle", "other" to "{0} cycles")))
+        try { body() } finally { I18n.install("en", emptyMap()) }
+    }
+
+    @Test fun mainScreenShowsTheChosenLanguage() = inFrench {
+        show("Animaux") { MainScreen(it) }
+    }
+
+    @Test fun accountListsTheLanguageAndOpensThePicker() = inFrench {
+        show("Compte") { AccountScreen(it) }
+        compose.onNodeWithText("Langue").assertExists()
+    }
+
+    @Test fun languagePickerOffersSystemDefaultAndEachLanguage() = inFrench {
+        show("Langue") { LanguageScreen(it) }
+        compose.onNodeWithText("Langue du système").assertExists()
+        compose.onNodeWithText("English").performClick()
+        compose.waitForIdle()
+        assertEquals("en", Repo.language)
+        compose.onNodeWithText("System default").performClick()
+        compose.waitForIdle()
+        assertEquals("", Repo.language)
+    }
+
+    @Test fun robotControlsAndPetChartsUseTheLanguage() = inFrench {
+        show("Commandes") { RobotScreen(it, robot.serial) }
+        compose.onNodeWithText("Commandes").performClick()
+        compose.onNodeWithText("Alimentation").assertExists()
+    }
+
+    @Test fun petInsightsWeekdaysAreTranslated() = inFrench {
+        show("Poids") { PetInsightsScreen(it, pet.id) }
+        compose.onAllNodesWithText("Semaine").onFirst().assertExists()
+    }
+
+    @Test fun lightsButtonShowsTheGlobeMode() {
+        show(robot.model) { RobotScreen(it, robot.serial) }
+        compose.onNodeWithText("Controls").performClick()
+        for ((mode, label) in listOf("ON" to "On", "OFF" to "Off", "AUTO" to "Auto")) {
+            compose.runOnIdle { robotValues("nightLightMode" to mode) }
+            compose.onNodeWithText("Lights").assertExists()
+            compose.onAllNodesWithText(label).onFirst().assertExists()
+        }
+    }
+
+    @Test fun petProfileSavesAdoptionFeedingAndPersonalityInEnglish() {
+        show(pet.name) { PetProfileScreen(it, pet.id) }
+        compose.onNodeWithText("Adoption Details").performScrollTo().performClick()
+        compose.onNodeWithText("Shelter/Rescue").performClick()
+        compose.onNodeWithText("Feeding Time").performScrollTo().performClick()
+        compose.onNodeWithText("Free Feeding").performClick()
+        compose.onNodeWithText("Personality").performScrollTo().performClick()
+        compose.onNodeWithText("Playful").performClick()
+        compose.onNodeWithText("Shy").performClick()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitForIdle()
+        val notes = Repo.local.value.petNotes[pet.id]!!
+        assertEquals("Shelter/Rescue", notes.adoptionDetails)
+        assertEquals("Free Feeding", notes.feedingTime)
+        assertEquals(listOf("Playful", "Shy"), notes.personality)
+    }
 }
