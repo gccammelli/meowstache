@@ -58,9 +58,9 @@ import platform.Security.kSecValueData
 actual fun deviceCountry(): String = NSLocale.currentLocale.objectForKey(NSLocaleCountryCode) as? String ?: ""
 
 // The phone's first preferred language: NSLocale.currentLocale only offers the languages the app bundle declares.
-internal fun firstLanguage(preferred: List<*>): String? = (preferred.firstOrNull() as? String)?.substringBefore('-')?.substringBefore('_')
-actual fun deviceLanguage(): String = firstLanguage(NSLocale.preferredLanguages)
-    ?: NSLocale.currentLocale.objectForKey(NSLocaleLanguageCode) as? String ?: ""
+actual fun deviceLanguage(): String = deviceLanguage(NSLocale.preferredLanguages, NSLocale.currentLocale.objectForKey(NSLocaleLanguageCode) as? String)
+internal fun deviceLanguage(preferred: List<*>, locale: String?): String =
+    (preferred.firstOrNull() as? String)?.substringBefore('-')?.substringBefore('_') ?: locale ?: ""
 
 actual fun decodeImage(bytes: ByteArray, maxSide: Int): ImageBitmap? = runCatching {
     val img = Image.makeFromEncoded(bytes)

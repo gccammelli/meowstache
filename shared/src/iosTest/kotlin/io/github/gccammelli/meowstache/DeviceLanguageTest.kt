@@ -1,21 +1,19 @@
 package io.github.gccammelli.meowstache
 
-import platform.Foundation.NSLocale
-import platform.Foundation.preferredLanguages
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class DeviceLanguageTest {
-    /** French is not declared by the app bundle, so NSLocale.currentLocale would not offer it. */
-    @Test fun theFirstPreferredLanguageIsUsedWithoutItsRegionOrScript() {
-        assertEquals("fr", firstLanguage(listOf("fr-FR", "en-GB")))
-        assertEquals("zh", firstLanguage(listOf("zh-Hant-TW")))
-        assertEquals("pt", firstLanguage(listOf("pt_BR")))
-        assertEquals("de", firstLanguage(listOf("de")))
-        assertNull(firstLanguage(emptyList<String>()))
+    /** The locale is English when the app bundle doesn't declare the phone's language; the preference must win. */
+    @Test fun theFirstPreferredLanguageWinsOverTheLocale() {
+        assertEquals("fr", deviceLanguage(listOf("fr-FR", "en-GB"), "en"))
+        assertEquals("zh", deviceLanguage(listOf("zh-Hant-TW"), "en"))
+        assertEquals("pt", deviceLanguage(listOf("pt_BR"), "en"))
+        assertEquals("de", deviceLanguage(listOf("de"), "en"))
     }
 
-    @Test fun theDeviceLanguageComesFromThePreferredLanguages() =
-        assertEquals(firstLanguage(NSLocale.preferredLanguages), deviceLanguage())
+    @Test fun theLocaleIsUsedOnlyWithoutAPreference() {
+        assertEquals("it", deviceLanguage(emptyList<String>(), "it"))
+        assertEquals("", deviceLanguage(emptyList<String>(), null))
+    }
 }
