@@ -20,15 +20,12 @@ class I18nTest {
         assertEquals("{99999999999}", t("{99999999999}", "x"))
     }
 
-    @Test fun englishBlockIgnoresTheChosenLanguage() {
-        I18n.install("fr", mapOf("Clear all" to "Tout effacer"), mapOf("{0} visits" to mapOf("one" to "{0} visite", "other" to "{0} visites")))
+    @Test fun activityLabelsAreTranslatedExceptForTheCsvExport() {
+        I18n.install("fr", mapOf("Cycle completed" to "Cycle terminé"))
         try {
-            assertEquals("English", I18n.english { "English" })
-            assertEquals("Clear all", I18n.english { t("Clear all") })
-            assertEquals("1 visit", I18n.english { tp("{0} visit", "{0} visits", 1) })
-            assertEquals("2 visits", I18n.english { tp("{0} visit", "{0} visits", 2) })
-            assertEquals("Tout effacer", t("Clear all"))
-            assertEquals("1 visite", tp("{0} visit", "{0} visits", 1))
+            val act = Act(0, "robotCycleStatusIdle")
+            assertEquals("Cycle completed", actLabel(act) { it })
+            assertEquals("Cycle terminé", actLabel(act))
         } finally { I18n.install("en", emptyMap()) }
     }
 

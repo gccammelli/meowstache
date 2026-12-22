@@ -262,6 +262,7 @@ class PetNoteLabelTest {
         org.junit.Assert.assertEquals("\"a,b\"", io.github.gccammelli.meowstache.ui.csvField("a,b"))
         org.junit.Assert.assertEquals("\"say \"\"hi\"\"\"", io.github.gccammelli.meowstache.ui.csvField("say \"hi\""))
         org.junit.Assert.assertEquals("\"x\ny\"", io.github.gccammelli.meowstache.ui.csvField("x\ny"))
+        org.junit.Assert.assertEquals("\"x\ry\"", io.github.gccammelli.meowstache.ui.csvField("x\ry"))
         listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Someday").forEach { org.junit.Assert.assertEquals(it, io.github.gccammelli.meowstache.ui.sleepDayLong(it)) }
         listOf("Monday" to "Mon", "Tuesday" to "Tue", "Wednesday" to "Wed", "Thursday" to "Thu", "Friday" to "Fri", "Saturday" to "Sat", "Sunday" to "Sun", "Someday" to "Som")
             .forEach { (d, short) -> org.junit.Assert.assertEquals(short, io.github.gccammelli.meowstache.ui.sleepDayShort(d)) }
@@ -287,6 +288,27 @@ class MessageIconTest {
 }
 
 class LanguageRaceTest {
+    /** A background check that read the old saved choice must not win over the one the user has just made. */
+    @org.junit.Test fun aStaleSavedChoiceNeverReplacesANewerOne() = kotlinx.coroutines.runBlocking {
+        val io = kotlinx.coroutines.Dispatchers.IO
+        val read = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        I18n.languages["xx"] = "Test"
+        try {
+            val background = launch(io) { I18n.select { read.countDown(); resume.await(); "xx" } }
+            read.await()
+            val user = launch(io) { I18n.select { "" } }
+            kotlinx.coroutines.delay(100) // time for the user's selection to finish, were it not waiting its turn
+            resume.countDown()
+            background.join(); user.join()
+            org.junit.Assert.assertEquals("", I18n.choice)
+        } finally {
+            resume.countDown()
+            I18n.languages.remove("xx")
+            I18n.select("")
+        }
+    }
+
     @org.junit.Test fun aSlowerEarlierLoadNeverOverwritesANewerChoice() = kotlinx.coroutines.runBlocking {
         val real = I18n.loader
         I18n.languages["xx"] = "Test"
@@ -315,13 +337,17 @@ class LanguageRaceTest {
 }
 
 class DeviceLanguageTest {
+    // Raw codes: from JDK 17 on, Locale("iw") already reports "he", so a Locale can't exercise the mapping.
     @org.junit.Test fun legacyAndroidLanguageCodesAreNormalised() {
+        for ((code, expected) in listOf("iw" to "he", "in" to "id", "ji" to "yi", "fr" to "fr", "en" to "en"))
+            org.junit.Assert.assertEquals(expected, modernLanguage(code))
+    }
+
+    @org.junit.Test fun deviceLanguageFollowsTheDefaultLocale() {
         val before = java.util.Locale.getDefault()
         try {
-            for ((code, expected) in listOf("iw" to "he", "in" to "id", "ji" to "yi", "fr" to "fr", "en" to "en")) {
-                java.util.Locale.setDefault(java.util.Locale(code))
-                org.junit.Assert.assertEquals(expected, deviceLanguage())
-            }
+            java.util.Locale.setDefault(java.util.Locale.FRENCH)
+            org.junit.Assert.assertEquals("fr", deviceLanguage())
         } finally { java.util.Locale.setDefault(before) }
     }
 }

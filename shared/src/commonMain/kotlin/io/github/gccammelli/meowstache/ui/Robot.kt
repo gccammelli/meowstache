@@ -257,7 +257,7 @@ private fun HistoryTab(r: Robot) {
         // CSV for spreadsheets: only ever add columns at the end, so existing sheets and formulas keep working.
         Pill(t("Download Activity"), {
             ctx.shareFile("text/csv", "${r.name}-activity.csv", "timestamp,event,label,value,pet,visit_min\n" + acts.joinToString("\n") { a ->
-                "${Instant.ofEpochMilli(a.ts)},${a.value},${csvField(I18n.english { actLabel(a) } ?: "")},${a.actionValue ?: ""},${csvField(if (a.value == "catWeight") Repo.petForWeightAct(a)?.name ?: "" else "")},${visitMin[a.ts]?.let { "%.1f".format(it) } ?: ""}"
+                "${Instant.ofEpochMilli(a.ts)},${a.value},${csvField(actLabel(a) { it } ?: "")},${a.actionValue ?: ""},${csvField(if (a.value == "catWeight") Repo.petForWeightAct(a)?.name ?: "" else "")},${visitMin[a.ts]?.let { "%.1f".format(it) } ?: ""}"
             })
         }, Modifier.fillMaxWidth(), icon = { Icon(Icons.Filled.FileDownload, null, tint = Color(0xFF222222)) })
     }

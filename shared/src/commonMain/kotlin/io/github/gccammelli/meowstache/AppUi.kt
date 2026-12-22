@@ -75,7 +75,7 @@ private fun androidx.navigation.NavBackStackEntry.arg(key: String): String = arg
 @Composable
 fun Root() {
     var splash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { I18n.select(Repo.language) }
+    LaunchedEffect(Unit) { I18n.select { Repo.language } }
     LaunchedEffect(Unit) { delay(1200); splash = false }
     Box(Modifier.fillMaxSize().background(W.Bg)) {
         if (splash) Splash() else {

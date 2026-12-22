@@ -10,7 +10,10 @@ import java.io.File
 
 actual fun deviceCountry(): String = java.util.Locale.getDefault().country
 
-actual fun deviceLanguage(): String = when (val l = java.util.Locale.getDefault().language) { "iw" -> "he"; "in" -> "id"; "ji" -> "yi"; else -> l } // Android 8 still reports the old codes
+/** Codes Java used before ISO 639 changed them; older Android versions still report them. */
+private val LEGACY_LANGUAGES = mapOf("iw" to "he", "in" to "id", "ji" to "yi")
+internal fun modernLanguage(code: String): String = LEGACY_LANGUAGES[code] ?: code
+actual fun deviceLanguage(): String = modernLanguage(java.util.Locale.getDefault().language)
 
 actual fun decodeImage(bytes: ByteArray, maxSide: Int): ImageBitmap? {
     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }

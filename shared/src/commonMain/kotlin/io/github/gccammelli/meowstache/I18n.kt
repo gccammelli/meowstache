@@ -31,29 +31,25 @@ object I18n {
     /** The language in use: the choice, else the device's if we have it, else English. */
     val active: String get() = choice.ifEmpty { deviceLanguage() }.takeIf { it in languages } ?: "en"
 
-    /** Installs a ready-made table (tests and previews); [select] replaces it. */
-    fun install(code: String, strings: Map<String, String>, forms: Map<String, Map<String, String>> = emptyMap()) {
+    /** Installs a ready-made table in tests, with no [select] running; the app only uses [select]. */
+    internal fun install(code: String, strings: Map<String, String>, forms: Map<String, Map<String, String>> = emptyMap()) {
         generation++; choice = code; loaded = code; table = strings; plurals = forms
     }
 
     private var generation = 0
     private val publish = kotlinx.coroutines.sync.Mutex()
-    private var forceEnglish = false
-
-    /** Runs [block] with the English texts whatever the language, for text that leaves the app (CSV exports). */
-    fun <T> english(block: () -> T): T {
-        val before = forceEnglish
-        forceEnglish = true
-        try { return block() } finally { forceEnglish = before }
-    }
 
     /** Reads a language file; replaced in tests. */
     internal var loader: suspend (String) -> Pair<Map<String, String>, Map<String, Map<String, String>>> = ::load
 
-    suspend fun select(code: String) {
-        val mine = publish.withLock { ++generation }
-        choice = code
-        val language = active
+    suspend fun select(code: String) = select { code }
+
+    /** [code] is read under the lock, so of two callers reading a saved choice the later one always has the newer value. */
+    suspend fun select(code: () -> String) {
+        val (mine, language) = publish.withLock {
+            choice = code()
+            ++generation to active
+        }
         val (strings, forms) = loader(language)
         publish.withLock {
             if (mine != generation) return // a newer choice arrived while this file was loading
@@ -82,13 +78,12 @@ object I18n {
 
     /** The form of [other] for [n]; falls back to the entry's "other", then to English. */
     fun plural(one: String, other: String, n: Double): String {
-        if (forceEnglish) return if (pluralCategory("en", n) == "one") one else other
         val forms = plurals[other]
         val category = pluralCategory(loaded, n)
         return forms?.get(category) ?: forms?.get("other") ?: if (pluralCategory("en", n) == "one") one else other
     }
 
-    fun tr(en: String): String = if (forceEnglish) en else table[en] ?: en
+    fun tr(en: String): String = table[en] ?: en
 }
 
 /** [en] in the chosen language, with `{0}`, `{1}`… replaced by [args]. */

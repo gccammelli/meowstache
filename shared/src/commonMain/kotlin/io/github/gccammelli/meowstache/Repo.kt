@@ -161,7 +161,7 @@ object Repo {
     /** "Try the demo": made-up robot and cats, no account, nothing sent anywhere (see Demo.kt). */
     /** The saved app language ("" = follow the device); [I18n] applies it. */
     val language get() = prefs.getString("lang").orEmpty()
-    suspend fun setLanguage(code: String) { prefs.putString("lang", code.ifEmpty { null }); I18n.select(code) }
+    suspend fun setLanguage(code: String) { prefs.putString("lang", code.ifEmpty { null }); I18n.select { language } }
 
     val demo get() = prefs.getBoolean("demo", false)
     val signedIn get() = if (localMode) demo || secrets.get("haToken") != null else api.isLoggedIn || demo

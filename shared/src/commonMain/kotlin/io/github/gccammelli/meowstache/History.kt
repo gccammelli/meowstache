@@ -137,8 +137,11 @@ fun weighingMinutes(acts: List<Act>, waitMin: Int): Map<Long, Double> {
     return out
 }
 
-/** Official-app-style label for an activity row, or null for rows the official app hides. */
-fun actLabel(a: Act): String? = when (a.value) {
+/**
+ * Official-app-style label for an activity row, or null for rows the official app hides. [t] translates it
+ * (in the chosen language by default); the CSV export passes `{ it }` to keep the English.
+ */
+fun actLabel(a: Act, t: (String) -> String = I18n::tr): String? = when (a.value) {
     "robotCycleStatusIdle" -> t("Cycle completed")
     "litterHopperDispensed" -> t("Litter dispensed")
     "catWeight" -> t("Weight recorded")

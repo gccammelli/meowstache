@@ -37,9 +37,12 @@ def keys():
         for m in re.finditer(r'\bt\(' + STR, src): texts.add(unesc(m.group(1)))
     return texts, plurals
 
-def done(value, lang):
-    if isinstance(value, dict): return all(value.get(c) for c in categories(lang))
-    return bool(value)
+def filled(value): return isinstance(value, str) and bool(value.strip())
+
+def done(value, lang, plural):
+    """Whether the app can use this entry (as I18n.parse reads it): the right type for its key, and no blank text."""
+    if plural: return isinstance(value, dict) and all(filled(value.get(c)) for c in categories(lang))
+    return filled(value)
 
 def empty(lang, plural):
     return {c: "" for c in categories(lang)} if plural else ""
@@ -65,10 +68,10 @@ def main():
                 elif k in plurals and isinstance(d[k], dict):
                     for c in categories(lang): d[k].setdefault(c, "")
             f.write_text(json.dumps(dict(sorted(d.items())), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        todo = [k for k in everything if not done(d.get(k), lang)]
+        todo = [k for k in everything if not done(d.get(k), lang, k in plurals)]
         print(f"{lang}: {len(everything) - len(todo)}/{len(everything)} translated, {len(extra)} no longer used")
         for e in extra: print("  unused:", repr(e))
         if extra: bad = True
     if "--check" in sys.argv and bad: sys.exit(1)
 
-main()
+if __name__ == "__main__": main()
