@@ -12,7 +12,7 @@ inputs:
     description: Deny file edits (review steps)
     default: 'false'
   model:
-    default: opencode-go/glm-5.3
+    default: opencode-go/subq-savant-1.4-free
 outputs:
   final-message:
     description: The agent's JSON answer, validated against the schema's required keys
