@@ -54,7 +54,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
       - name: Prepare release evidence and beta version
@@ -108,7 +108,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
         with:
           cache-disabled: true
       - name: Apply only the permitted patch and independently verify upstream evidence
@@ -120,7 +120,7 @@ jobs:
           python3 tools/upstream-lr4.py --self-test
           python3 tools/upstream-lr4.py --verify
           ./gradlew testDebugUnitTest -Pmeowstache.testbed assembleDebug
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - name: Real Home Assistant and upstream cat tracker integration
